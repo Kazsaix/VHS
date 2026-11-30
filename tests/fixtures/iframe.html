@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Cross-origin embed</title>
+<link rel="stylesheet" href="style.css">
+<header class="site">Cross-origin iframe embed (like YouTube / Vimeo embeds)</header>
+<main>
+  <iframe id="f" width="560" height="315" style="border: 0" allow="autoplay; fullscreen"></iframe>
+  <p class="note">The embed is served from a different origin than this page.</p>
+</main>
+<script>
+  f.src = new URLSearchParams(location.search).get("embed") + "/fixtures/embed.html";
+  window.fixture = { video: () => null, player: () => f, controls: () => null };
+  addEventListener("message", (e) => { if (typeof e.data?.embedRate === "number") window.embedRate = e.data.embedRate; });
+  f.addEventListener("load", () => setTimeout(() => (window.fixtureReady = true), 1500));
+</script>

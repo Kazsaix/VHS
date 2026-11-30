@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Plyr</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="/vendor/plyr/plyr.css">
+<script src="common.js"></script><script src="/vendor/plyr/plyr.min.js"></script>
+<header class="site">Plyr 3</header>
+<main>
+  <div style="width: 640px">
+    <video id="player" playsinline controls muted autoplay loop><source src="/clip.webm" type="video/webm"></video>
+  </div>
+</main>
+<script>
+  const p = new Plyr("#player", { iconUrl: "/vendor/plyr/plyr.svg", muted: true, autoplay: true, hideControls: false });
+  register({ video: () => document.querySelector("video"), player: () => document.querySelector(".plyr"), controls: () => document.querySelector(".plyr__controls") });
+</script>

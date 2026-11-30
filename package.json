@@ -1,0 +1,14 @@
+{
+  "name": "video-helper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Build tooling for the Video Helper browser extension (F# + Fable).",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "package": "node scripts/build.mjs --package"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

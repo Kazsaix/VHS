@@ -1,0 +1,47 @@
+main {
+  max-width: 720px;
+  margin: 24px auto;
+  padding: 0 16px 48px;
+}
+
+h1 { font-size: 22px; }
+h2 { font-size: 16px; margin-top: 0; }
+
+section {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+label.check { display: block; margin: 6px 0; }
+label.field { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+
+input[type="text"], input[type="number"], select, textarea {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+#presets { flex: 1; }
+#opacity { width: 6em; }
+textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; }
+
+table { border-collapse: collapse; width: 100%; margin-bottom: 10px; }
+th { text-align: left; font-weight: 600; padding: 4px; color: var(--muted); }
+td { padding: 4px; }
+td select { width: 100%; }
+input.key { width: 7em; text-align: center; cursor: pointer; caret-color: transparent; }
+input.key:focus { outline: 2px solid var(--accent); }
+td input[type="number"] { width: 6em; }
+
+kbd, code {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.actions { display: flex; align-items: center; gap: 10px; }

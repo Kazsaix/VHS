@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarnOn>3390;$(WarnOn)</WarnOn>
+    <!-- Lock file + exact versions: package versions never float. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Interop.fs" />
+    <Compile Include="Settings.fs" />
+    <Compile Include="Messages.fs" />
+    <Compile Include="DomUtil.fs" />
+    <Compile Include="SpeedController.fs" />
+    <Compile Include="Maximizer.fs" />
+    <Compile Include="Picker.fs" />
+    <Compile Include="Content.fs" />
+    <Compile Include="Background.fs" />
+    <Compile Include="Popup.fs" />
+    <Compile Include="Options.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Fable.Core" Version="[5.6.1]" />
+    <PackageReference Include="Fable.Browser.Dom" Version="[2.20.0]" />
+  </ItemGroup>
+
+</Project>

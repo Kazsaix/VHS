@@ -1,0 +1,284 @@
+// The end-to-end test suite, run identically against every browser driver.
+import fs from "node:fs";
+import path from "node:path";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/// Players tested one per page. Each fixture page registers window.fixture = { video, player, controls }.
+export const players = [
+  ["html5", "Plain HTML5 <video controls>"],
+  ["videojs", "Video.js 8"],
+  ["plyr", "Plyr 3"],
+  ["mediaelement", "MediaElement.js 7"],
+  ["clappr", "Clappr"],
+  ["media-chrome", "media-chrome (web components)"],
+  ["jwplayer", "JW Player 8 (structural replica)"],
+  ["mse", "MSE streaming (hls.js/dash.js style)"],
+  ["shadow", "Video inside an open shadow root"],
+];
+
+// Page-side helpers injected into evaluations.
+const helpers = `
+  const vw = innerWidth, vh = innerHeight;
+  const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, b: r.bottom }; };
+  const up = (el) => el.parentNode instanceof ShadowRoot ? el.parentNode.host : el.parentElement;
+  const closestComposed = (el, sel) => { for (let e = el; e; e = up(e)) if (e.matches?.(sel)) return e; return null; };
+  const containsComposed = (outer, el) => { for (let e = el; e; e = up(e)) if (e === outer) return true; return false; };
+  const marked = (root) => root.querySelectorAll("[data-video-helper-max]").length + root.querySelectorAll("style[data-video-helper-style]").length;
+  const target = () => document.querySelector('[data-video-helper-max="target"]');
+`;
+
+export async function runSuite(d, { origin1, origin2, shotsDir }) {
+  const results = [];
+  let group = "";
+  const check = (name, ok, detail = "") => {
+    results.push({ group, name, ok: !!ok });
+    console.log(`  ${ok ? "PASS" : "FAIL"}  ${name}${!ok && detail ? "  — " + detail : ""}`);
+    return !!ok;
+  };
+  const skip = (name, why) => console.log(`  SKIP  ${name}  — ${why}`);
+  const shot = async (page, name) => fs.writeFileSync(path.join(shotsDir, `${d.name}-${name}.png`), await d.screenshot(page));
+  const evalH = (page, body) => d.eval(page, `(() => { ${helpers} ${body} })()`);
+  const waitFor = async (page, expr, ms) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) if (await d.eval(page, expr).catch(() => false)) return true;
+    return false;
+  };
+  const toggle = async (page) => { const r = await d.toggleMaximize(page); await sleep(700); return r; };
+
+  // ---- Test clip -----------------------------------------------------------
+  group = "setup";
+  console.log("setup");
+  const maker = await d.open(`${origin1}/fixtures/make-clip.html`);
+  check("record test clip in the browser", await waitFor(maker, "window.clipUploaded === true", 20000));
+  await d.closePage(maker);
+
+  // ---- One player per page -------------------------------------------------
+  for (const [id, label] of players) {
+    group = id;
+    console.log(label);
+    const page = await d.open(`${origin1}/fixtures/${id}.html`);
+    try {
+      if (!check("player loads and plays", await waitFor(page, "window.fixtureReady === true", 20000))) {
+        await shot(page, `${id}-not-ready`);
+        continue;
+      }
+      await sleep(800); // content script attaches its overlay
+
+      check("speed overlay attached to the video", await evalH(page, `
+        const v = fixture.video(); return !!v.parentNode.querySelector(":scope > video-helper-controller");`));
+
+      const rate = () => d.eval(page, "fixture.video().playbackRate");
+      const r0 = await rate();
+      await d.key(page, "d");
+      const r1 = await rate();
+      check("D speeds up by 0.1", Math.abs(r1 - (Math.round((r0 + 0.1) * 100) / 100)) < 1e-6, `${r0} -> ${r1}`);
+      await d.key(page, "s");
+      check("S slows down by 0.1", Math.abs((await rate()) - r0) < 1e-6, `-> ${await rate()}`);
+
+      if (id === "html5") {
+        // The rest of the default shortcuts, on the plain player.
+        const near = async (want) => Math.abs((await rate()) - want) < 1e-6;
+        await d.key(page, "d");
+        await d.key(page, "r");
+        check("R resets to 1.0×", await near(1), String(await rate()));
+        await d.key(page, "r");
+        check("R again returns to the previous speed", await near(1.1), String(await rate()));
+        await d.key(page, "g");
+        check("G jumps to the preferred 1.8×", await near(1.8), String(await rate()));
+        await d.key(page, "g");
+        check("G again returns to the previous speed", await near(1.1), String(await rate()));
+        await d.eval(page, "fixture.video().currentTime = 2.5");
+        await d.key(page, "z");
+        check("Z rewinds 10 s", (await d.eval(page, "fixture.video().currentTime")) < 1);
+        await d.eval(page, "txt.focus()");
+        await d.key(page, "d");
+        check("keys are ignored while typing in a text field", (await near(1.1)) && (await d.eval(page, "txt.value")) === "d",
+          `rate ${await rate()}, input "${await d.eval(page, "txt.value")}"`);
+        await d.eval(page, "txt.blur()");
+        // Leave 1.1× as the last speed; the next group checks it is remembered.
+      }
+
+      const before = await evalH(page, "return box(fixture.player());");
+      await toggle(page);
+      const s = await evalH(page, `
+        const t = target(), v = fixture.video(), c = fixture.controls(), p = fixture.player();
+        if (!t) return { found: false };
+        const tb = box(t), vb = box(v), cb = c && box(c);
+        return {
+          found: true, vw, vh, tb, vb, cb, tag: t.localName + (t.className ? "." + String(t.className).split(" ")[0] : ""),
+          holdsPlayer: t === p || t.contains(p),
+          controlsShown: !c || (!closestComposed(c, '[data-video-helper-max="hidden"]') && containsComposed(t, c)),
+          overlayShown: !closestComposed(v.parentNode.querySelector(":scope > video-helper-controller"), '[data-video-helper-max="hidden"]'),
+          headerHidden: getComputedStyle(document.querySelector("header")).visibility === "hidden",
+        };`);
+      if (!check("maximize finds the player", s.found)) { await shot(page, `${id}-not-maximized`); continue; }
+      check("player fills the browser window", Math.abs(s.tb.w - s.vw) < 1 && Math.abs(s.tb.h - s.vh) < 1 && Math.abs(s.tb.x) < 1 && Math.abs(s.tb.y) < 1,
+        `target ${s.tag} ${JSON.stringify(s.tb)} vs ${s.vw}x${s.vh}`);
+      check("whole player maximized, not just the bare video", s.holdsPlayer, `target is ${s.tag}`);
+      check("video fills the window", Math.abs(s.vb.w - s.vw) <= 2 && Math.abs(s.vb.h - s.vh) <= 2 && Math.abs(s.vb.x) <= 2 && Math.abs(s.vb.y) <= 2,
+        `${JSON.stringify(s.vb)} vs ${s.vw}x${s.vh}`);
+      check("player's own controls stay visible", s.controlsShown);
+      if (s.cb) check("player's controls moved to the bottom of the window", s.cb.b <= s.vh + 1 && s.cb.b > s.vh * 0.85, JSON.stringify(s.cb));
+      check("speed overlay stays visible", s.overlayShown);
+      check("rest of the page hidden", s.headerHidden);
+      await shot(page, `${id}-maximized`);
+
+      await d.key(page, "Escape");
+      await sleep(500);
+      const after = await evalH(page, `return { left: marked(document) + marked(fixture.video().getRootNode()), b: box(fixture.player()) };`);
+      check("Esc restores the page", after.left === 0, `${after.left} marks left`);
+      check("player back to its original size", Math.abs(after.b.w - before.w) <= 2 && Math.abs(after.b.h - before.h) <= 2,
+        `${JSON.stringify(before)} -> ${JSON.stringify(after.b)}`);
+    } catch (e) {
+      check("no test errors", false, e.message);
+    } finally {
+      await d.closePage(page);
+    }
+  }
+
+  // ---- Remembered speed ------------------------------------------------------
+  group = "remembered";
+  console.log("Remembered speed");
+  {
+    const page = await d.open(`${origin1}/fixtures/mse.html`);
+    try {
+      await waitFor(page, "window.fixtureReady === true", 20000);
+      await sleep(800);
+      const r = await d.eval(page, "fixture.video().playbackRate");
+      check("a newly opened video starts at the last speed chosen (1.1×)", Math.abs(r - 1.1) < 1e-6, String(r));
+      await d.key(page, "s");
+      check("and it can be changed back (1.0×)", (await d.eval(page, "fixture.video().playbackRate")) === 1);
+    } catch (e) {
+      check("no test errors", false, e.message);
+    } finally {
+      await d.closePage(page);
+    }
+  }
+
+  // ---- Cross-origin embed --------------------------------------------------
+  group = "iframe";
+  console.log("Cross-origin iframe embed (YouTube/Vimeo style)");
+  {
+    const page = await d.open(`${origin1}/fixtures/iframe.html?embed=${encodeURIComponent(origin2)}`);
+    try {
+      check("embed loads", await waitFor(page, "window.fixtureReady === true", 20000));
+      await waitFor(page, "typeof window.embedRate === 'number'", 5000);
+      await sleep(500);
+      const before = await d.eval(page, "window.embedRate");
+      await d.key(page, "d");
+      await sleep(400);
+      const after = await d.eval(page, "window.embedRate");
+      check("D pressed in the outer page speeds up the video in the iframe", Math.abs(after - (Math.round((before + 0.1) * 100) / 100)) < 1e-6,
+        `${before} -> ${after}`);
+      await d.key(page, "s");
+      await toggle(page);
+      const s = await evalH(page, `const f = fixture.player(); return { role: f.dataset.videoHelperMax, b: box(f), vw, vh };`);
+      check("iframe fills the window", s.role === "target" && Math.abs(s.b.w - s.vw) < 1 && Math.abs(s.b.h - s.vh) < 1, JSON.stringify(s));
+      await shot(page, "iframe-maximized");
+      await d.key(page, "Escape");
+      await sleep(500);
+      check("Esc restores", (await evalH(page, "return marked(document);")) === 0);
+    } catch (e) {
+      check("no test errors", false, e.message);
+    } finally {
+      await d.closePage(page);
+    }
+  }
+
+  // ---- Several videos: choosing which one ------------------------------------
+  group = "multi";
+  console.log("Several videos on one page: choosing which to maximize");
+  {
+    const page = await d.open(`${origin1}/fixtures/multi.html?embed=${encodeURIComponent(origin2)}`);
+    const maxState = () => evalH(page, `
+      const t = target();
+      return { a: !!t && t.contains(a), b: !!t && t.contains(b), c: !!t && t === c, d: !!t && t.contains(d),
+               picker: !!document.querySelector("video-helper-picker"), marks: marked(document) };`);
+    const restoreAll = async () => { await d.key(page, "Escape"); await sleep(500); };
+    const rectOf = (id) => evalH(page, `return box(document.getElementById("${id}"));`);
+    try {
+      check("page with 4 videos loads", await waitFor(page, "window.fixtureReady === true", 25000));
+      await sleep(800);
+
+      await toggle(page);
+      const picker = await evalH(page, `const h = document.querySelector("video-helper-picker");
+        return { count: h?.dataset.count, boxes: h?.dataset.boxes, marks: marked(document) };`);
+      check("maximize shows a chooser instead of guessing", picker.count !== undefined && picker.marks === 0, JSON.stringify(picker));
+      check("chooser offers A, B and the iframe video; skips the tiny preview", picker.count === "3" && picker.boxes === "2", JSON.stringify(picker));
+      await shot(page, "multi-chooser");
+
+      await d.key(page, "2");
+      let st = await maxState();
+      check("pressing 2 maximizes video B", st.b && !st.a && !st.picker, JSON.stringify(st));
+      await shot(page, "multi-chose-B");
+
+      await toggle(page);
+      check("maximize shortcut again restores", (await maxState()).marks === 0);
+
+      await toggle(page);
+      await d.key(page, "3");
+      st = await maxState();
+      check("pressing 3 maximizes the video in the cross-origin iframe", st.c && !st.picker, JSON.stringify(st));
+      await restoreAll();
+      check("Esc restores", (await maxState()).marks === 0);
+
+      await toggle(page);
+      await d.key(page, "Escape");
+      st = await maxState();
+      check("Esc cancels the chooser without maximizing", !st.picker && st.marks === 0, JSON.stringify(st));
+
+      await toggle(page);
+      const rb = await rectOf("b");
+      await d.click(page, rb.x + rb.w / 2, rb.y + rb.h / 2);
+      await sleep(600);
+      st = await maxState();
+      check("clicking video B in the chooser maximizes it", st.b && !st.a, JSON.stringify(st));
+      await restoreAll();
+
+      await toggle(page);
+      await d.key(page, "Enter");
+      await sleep(300);
+      st = await maxState();
+      check("Enter takes the suggested video (A, the largest)", st.a && !st.b, JSON.stringify(st));
+      await restoreAll();
+
+      // The ⤢ button is the first button on the speed overlay (shown on hover).
+      const clickMaximizeButton = async (x, y) => { await d.move(page, x + 30, y + 22); await d.click(page, x + 75, y + 22); await sleep(700); };
+      const rb2 = await rectOf("b");
+      await clickMaximizeButton(rb2.x, rb2.y);
+      st = await maxState();
+      check("⤢ on video B's controller maximizes B directly", st.b && !st.a && !st.picker, JSON.stringify(st));
+      await shot(page, "multi-button-B");
+      const vb = await evalH(page, `return box(b);`);
+      await clickMaximizeButton(vb.x, vb.y);
+      check("⤢ again restores", (await maxState()).marks === 0);
+
+      await d.clickInFrame(page, "#c", 75, 22, { x: 30, y: 22 });
+      await sleep(700);
+      st = await maxState();
+      check("⤢ on the iframe video's controller maximizes the iframe", st.c, JSON.stringify(st));
+      await restoreAll();
+      check("Esc in the page restores the iframe", (await maxState()).marks === 0);
+
+      if (d.extensionEval) {
+        await d.extensionEval(`chrome.storage.local.get("settings").then((o) => chrome.storage.local.set({ settings: { ...(o.settings ?? {}), askWhichVideo: false } }))`);
+        await toggle(page);
+        st = await maxState();
+        check("with \"let me choose\" off, the largest video is maximized directly", st.a && !st.picker, JSON.stringify(st));
+        await restoreAll();
+        await d.extensionEval(`chrome.storage.local.get("settings").then((o) => chrome.storage.local.set({ settings: { ...(o.settings ?? {}), askWhichVideo: true } }))`);
+      } else {
+        skip("\"let me choose\" setting off", "this browser's automation can't change extension storage");
+      }
+    } catch (e) {
+      check("no test errors", false, e.message);
+    } finally {
+      await d.closePage(page);
+    }
+  }
+
+  group = "extension";
+  console.log("Extension");
+  check("no errors from the extension's own code", d.errors.length === 0, d.errors.join(" | "));
+  return results;
+}

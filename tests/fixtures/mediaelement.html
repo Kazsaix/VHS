@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>MediaElement.js</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="/vendor/mediaelement/mediaelementplayer.min.css">
+<script src="common.js"></script><script src="/vendor/mediaelement/mediaelement-and-player.min.js"></script>
+<header class="site">MediaElement.js 7</header>
+<main>
+  <video id="player" width="640" height="360" muted autoplay loop preload="auto"><source src="/clip.webm" type="video/webm"></video>
+</main>
+<script>
+  new MediaElementPlayer("player", { iconSprite: "/vendor/mediaelement/mejs-controls.svg", success: (m) => m.play() });
+  register({ video: () => document.querySelector("video"), player: () => document.querySelector(".mejs__container"), controls: () => document.querySelector(".mejs__controls") });
+</script>

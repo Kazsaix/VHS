@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Video Helper settings</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+<main>
+  <h1>Video Helper settings</h1>
+
+  <section>
+    <h2>Speed</h2>
+    <label class="check"><input type="checkbox" id="rememberSpeed"> Remember the last speed I chose and use it for new videos</label>
+    <label class="check"><input type="checkbox" id="forceSpeed"> Stop websites from changing the speed</label>
+    <label class="check"><input type="checkbox" id="audioSupport"> Also control audio players (keyboard only)</label>
+    <label class="check"><input type="checkbox" id="startHidden"> Hide the on-video controller by default</label>
+    <label class="field">Controller opacity <input type="number" id="opacity" min="0.1" max="1" step="0.05"></label>
+    <label class="field">Popup speed buttons <input type="text" id="presets" placeholder="1, 1.25, 1.5, 2"></label>
+  </section>
+
+  <section>
+    <h2>Keyboard shortcuts</h2>
+    <p class="hint">Click a key box, then press the key. Letters work with or without Shift. Shortcuts are
+      ignored while you type in text fields. "Reset" and "Preferred" toggle between their value and the previous speed.</p>
+    <table id="bindings">
+      <thead><tr><th>Action</th><th>Key</th><th>Value</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <button id="addBinding">Add shortcut</button>
+  </section>
+
+  <section>
+    <h2>Maximize</h2>
+    <label class="check"><input type="checkbox" id="askWhichVideo"> When a page has several videos, let me choose which one to maximize</label>
+    <p class="hint">When choosing: click a video or press its number; <kbd>Enter</kbd> takes the suggested one (1),
+      <kbd>Esc</kbd> cancels. When unticked, the largest playing video is used. You can always maximize a specific
+      video with the ⤢ button on its speed controller.</p>
+    <p class="hint">The maximize shortcut (default <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) is managed by the browser:
+      <code>chrome://extensions/shortcuts</code> in Chromium browsers, or <code>about:addons</code> → ⚙ →
+      Manage Extension Shortcuts in Firefox. Press <kbd>Esc</kbd> to restore a maximized video.</p>
+  </section>
+
+  <section>
+    <h2>Disabled sites</h2>
+    <p class="hint">The speed controller does not run on these sites (one hostname per line, subdomains included).
+      Maximize still works there.</p>
+    <textarea id="disabledSites" rows="7" spellcheck="false"></textarea>
+  </section>
+
+  <div class="actions">
+    <button id="save" class="primary">Save</button>
+    <button id="defaults">Restore defaults</button>
+    <span id="status"></span>
+  </div>
+</main>
+<script src="options.js"></script>
+</body>
+</html>

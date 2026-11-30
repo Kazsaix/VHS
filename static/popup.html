@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Video Helper</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <button id="maximize" class="primary wide">Maximize video</button>
+  <p id="shortcut" class="hint center"></p>
+
+  <div class="speed-row">
+    <button id="rewind" title="Rewind">«</button>
+    <button id="slower" title="Slower">−</button>
+    <span id="speed">1.00×</span>
+    <button id="faster" title="Faster">+</button>
+    <button id="advance" title="Advance">»</button>
+  </div>
+  <div id="presets"></div>
+
+  <p id="status" class="center"></p>
+  <p class="center"><a href="#" id="options">Settings…</a></p>
+  <script src="popup.js"></script>
+</body>
+</html>

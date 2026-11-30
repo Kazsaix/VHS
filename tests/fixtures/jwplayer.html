@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><title>JW Player 8 (structural replica)</title>
+<link rel="stylesheet" href="style.css"><script src="common.js"></script>
+<style>
+  /* Replica of the JW Player 8 markup and the layout rules that matter for maximizing.
+     JW Player itself needs a commercial licence key, so it can't be bundled into tests.
+     Class names, nesting and the key CSS (aspect-mode padding, absolute wrapper/media
+     layers, `height: auto !important` in aspect mode) follow the real player. */
+  .jwplayer { width: 100%; height: 100%; position: relative; display: block; min-height: 0; max-width: 100%;
+              box-sizing: border-box; font-size: 16px; outline: none; }
+  .jwplayer.jw-flag-aspect-mode { height: auto !important; }
+  .jw-aspect { display: none; }
+  .jwplayer.jw-flag-aspect-mode .jw-aspect { display: block; }
+  .jw-wrapper { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; display: block;
+                background: #000; }
+  .jw-media { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; cursor: pointer; }
+  .jw-media video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; margin: auto; background: transparent; }
+  .jw-stretch-uniform .jw-media video { object-fit: contain; }
+  .jw-preview, .jw-captions, .jw-overlays { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
+  .jw-controls { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; }
+  .jw-display { flex: 1 1 auto; }
+  .jw-controlbar { display: flex; align-items: center; height: 48px; padding: 0 12px; margin-top: auto;
+                   background: linear-gradient(transparent, rgba(0,0,0,.6)); color: #fff; font: 14px sans-serif; }
+  .jw-slider-time { flex: 1; height: 4px; margin: 0 12px; background: rgba(255,255,255,.3); }
+</style>
+<header class="site">JW Player 8 — structural replica</header>
+<main>
+  <div style="max-width: 720px"><div id="player"></div></div>
+  <p class="note">Same DOM structure and layout CSS as a JW Player 8 embed in aspect-ratio mode.</p>
+</main>
+<script>
+  // What jwplayer("player").setup({ file, aspectratio: "16:9" }) renders.
+  const root = document.getElementById("player");
+  root.className = "jwplayer jw-reset jw-state-playing jw-stretch-uniform jw-flag-aspect-mode jw-breakpoint-3";
+  root.setAttribute("role", "application"); root.tabIndex = 0; root.style.width = "100%";
+  root.innerHTML = `
+    <div class="jw-aspect jw-reset" style="padding-top: 56.25%"></div>
+    <div class="jw-wrapper jw-reset">
+      <div class="jw-top jw-reset"></div>
+      <div class="jw-media jw-reset"><video class="jw-video jw-reset" tabindex="-1" muted loop></video></div>
+      <div class="jw-preview jw-reset"></div>
+      <div class="jw-captions jw-reset"></div>
+      <div class="jw-overlays jw-reset"></div>
+      <div class="jw-controls jw-reset">
+        <div class="jw-display jw-reset"></div>
+        <div class="jw-controlbar jw-reset"><span>▶</span><div class="jw-slider-time"></div><span>⛶</span></div>
+      </div>
+    </div>`;
+  const video = root.querySelector("video");
+  video.src = "/clip.webm"; video.muted = true; video.play().catch(() => {});
+  register({ video: () => video, player: () => root, controls: () => root.querySelector(".jw-controlbar") });
+</script>

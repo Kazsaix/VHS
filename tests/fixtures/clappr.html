@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Clappr</title>
+<link rel="stylesheet" href="style.css"><script src="common.js"></script><script src="/vendor/clappr/clappr.min.js"></script>
+<header class="site">Clappr</header>
+<main><div id="player"></div></main>
+<script>
+  new Clappr.Player({ source: "/clip.webm", mimeType: "video/webm", parentId: "#player", width: 640, height: 360, mute: true, autoPlay: true, loop: true });
+  register({ video: () => document.querySelector("#player video"), player: () => document.querySelector("[data-player]"), controls: () => document.querySelector(".media-control") });
+</script>

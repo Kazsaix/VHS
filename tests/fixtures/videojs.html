@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Video.js 8</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="/vendor/videojs/video-js.min.css">
+<script src="common.js"></script><script src="/vendor/videojs/video.min.js"></script>
+<header class="site">Video.js 8 (fluid layout)</header>
+<main>
+  <div style="max-width: 720px">
+    <video id="player" class="video-js" controls muted autoplay loop preload="auto">
+      <source src="/clip.webm" type="video/webm">
+    </video>
+  </div>
+  <p class="note">Fluid mode sizes the player with padding-top, a common responsive pattern.</p>
+</main>
+<script>
+  const p = videojs("player", { fluid: true, aspectRatio: "16:9", inactivityTimeout: 0 });
+  register({ video: () => document.querySelector(".vjs-tech"), player: () => p.el(), controls: () => document.querySelector(".vjs-control-bar") });
+</script>

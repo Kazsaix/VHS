@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>Several videos</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .row { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 16px; }
+  video { display: block; background: #000; }
+</style>
+<header class="site">A page with several videos</header>
+<main>
+  <div class="row">
+    <div><video id="a" src="/clip.webm" width="640" height="360" muted autoplay loop></video>A — main video</div>
+    <div><video id="b" src="/clip.webm" width="400" height="225" muted autoplay loop></video>B — second video</div>
+  </div>
+  <div class="row">
+    <div><iframe id="c" width="360" height="203" style="border: 0" allow="autoplay"></iframe>C — cross-origin embed</div>
+    <div><video id="d" src="/clip.webm" width="120" height="68" muted autoplay loop></video>D — tiny preview (not offered)</div>
+  </div>
+</main>
+<script>
+  c.src = new URLSearchParams(location.search).get("embed") + "/fixtures/embed.html";
+  window.fixture = { video: () => a, player: () => a, controls: () => null };
+  let loaded = false;
+  c.addEventListener("load", () => (loaded = true));
+  const check = () => ([a, b, d].every((v) => !v.paused && v.readyState >= 2) && loaded
+    ? setTimeout(() => (window.fixtureReady = true), 1500) : setTimeout(check, 100));
+  check();
+</script>

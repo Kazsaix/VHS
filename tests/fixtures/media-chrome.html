@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>media-chrome</title>
+<link rel="stylesheet" href="style.css"><script src="common.js"></script><script src="/vendor/media-chrome/all.js"></script>
+<header class="site">media-chrome (web components with shadow DOM)</header>
+<main>
+  <media-controller style="width: 640px; aspect-ratio: 16 / 9; display: block">
+    <video slot="media" src="/clip.webm" muted autoplay loop></video>
+    <media-control-bar>
+      <media-play-button></media-play-button><media-time-range></media-time-range>
+      <media-mute-button></media-mute-button><media-fullscreen-button></media-fullscreen-button>
+    </media-control-bar>
+  </media-controller>
+</main>
+<script>
+  register({ video: () => document.querySelector("video"), player: () => document.querySelector("media-controller"), controls: () => document.querySelector("media-control-bar") });
+</script>

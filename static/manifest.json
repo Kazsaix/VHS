@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "Video Helper",
+  "version": "1.0.0",
+  "description": "Quick playback-speed control and in-window maximizing for HTML5 video.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["storage"],
+  "action": {
+    "default_title": "Video Helper",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "toggle-maximize": {
+      "suggested_key": { "default": "Alt+Shift+M" },
+      "description": "Maximize / restore the main video"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "background": "SET BY BUILD SCRIPT",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{0f20e1a7-cc6b-4a51-8d26-5c2f693cf09f}",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "_help": [
+    "Real pages for the opt-in live test (tests/run-from-wsl.sh --live).",
+    "url: page to open. expect: player library you expect to find (informational; reported if not detected).",
+    "start: optional CSS selector to click first (e.g. a consent button or a play overlay).",
+    "Sites change and some block automated browsers, so a failure here can be the site rather than the extension: check the screenshot."
+  ],
+  "sites": [
+    { "name": "Plyr demo", "url": "https://plyr.io/", "expect": "Plyr" },
+    { "name": "MediaElement.js demo", "url": "https://www.mediaelementjs.com/", "expect": "MediaElement.js" },
+    { "name": "Video.js site", "url": "https://videojs.org/", "expect": "Video.js" },
+    { "name": "Vimeo embed", "url": "https://player.vimeo.com/video/76979871", "expect": "Vimeo" },
+    { "name": "YouTube embed (no-cookie)", "url": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ", "expect": "YouTube", "start": ".ytp-large-play-button" },
+    { "name": "NBC New York videos (JW Player)", "url": "https://www.nbcnewyork.com/videos/", "expect": "JW Player" }
+  ]
+}

@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Embedded player</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  .player { position: relative; width: 100%; height: 100%; }
+  video { width: 100%; height: 100%; display: block; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 36px; background: rgba(0,0,0,.6); color: #fff; padding: 0 10px; line-height: 36px; font: 13px sans-serif; }
+</style>
+<div class="player"><video id="v" src="/clip.webm" muted autoplay loop></video><div class="bar">embed controls</div></div>
+<script src="common.js"></script>
+<script>
+  // Report the embed's speed to the test page (cross-origin, so it can't read it directly).
+  const report = () => parent.postMessage({ embedRate: v.playbackRate }, "*");
+  v.addEventListener("ratechange", report); v.addEventListener("playing", report);
+  register({ video: () => v, player: () => document.querySelector(".player"), controls: () => document.querySelector(".bar") });</script>

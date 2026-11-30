@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Plain HTML5 video</title>
+<link rel="stylesheet" href="style.css"><script src="common.js"></script>
+<header class="site">Plain HTML5 &lt;video controls&gt;</header>
+<main>
+  <video id="v" src="/clip.webm" width="640" height="360" controls muted autoplay loop></video>
+  <p class="note">Native browser controls, no player library.</p>
+  <p>Type here: <input id="txt"></p>
+</main>
+<script>register({ video: () => v, player: () => v, controls: () => null });</script>

@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>make clip</title>
+<script>
+// Records a 4 s test clip (moving bar + frame counter) and uploads it to the test server,
+// which then serves it as /clip.webm (with Range support) to every fixture.
+(async () => {
+  const c = document.createElement("canvas"); c.width = 640; c.height = 360;
+  const ctx = c.getContext("2d"); let f = 0;
+  const draw = () => {
+    ctx.fillStyle = `hsl(${(f * 3) % 360},60%,35%)`; ctx.fillRect(0, 0, 640, 360);
+    ctx.fillStyle = "#fff"; ctx.fillRect((f * 8) % 640, 150, 40, 60);
+    ctx.font = "bold 48px sans-serif"; ctx.fillText("Test clip " + f++, 40, 80);
+  };
+  const timer = setInterval(draw, 40); draw();
+  const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp8") ? "video/webm;codecs=vp8" : "video/webm";
+  const rec = new MediaRecorder(c.captureStream(25), { mimeType });
+  const chunks = []; rec.ondataavailable = (e) => chunks.push(e.data);
+  rec.start(); await new Promise((r) => setTimeout(r, 4000)); rec.stop();
+  await new Promise((r) => (rec.onstop = r)); clearInterval(timer);
+  const res = await fetch("/clip.webm", { method: "POST", body: new Blob(chunks, { type: "video/webm" }) });
+  window.clipUploaded = res.ok;
+})();
+</script>
