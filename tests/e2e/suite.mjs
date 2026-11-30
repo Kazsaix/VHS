@@ -49,7 +49,8 @@ export async function runSuite(d, { origin1, origin2, shotsDir }) {
   group = "setup";
   console.log("setup");
   const maker = await d.open(`${origin1}/fixtures/make-clip.html`);
-  check("record test clip in the browser", await waitFor(maker, "window.clipUploaded === true", 20000));
+  check("record a test clip (with a real duration) in the browser", await waitFor(maker, "window.clipUploaded === true", 20000),
+    await d.eval(maker, "window.clipError ?? ''"));
   await d.closePage(maker);
 
   // ---- One player per page -------------------------------------------------
@@ -64,6 +65,8 @@ export async function runSuite(d, { origin1, origin2, shotsDir }) {
       }
       await sleep(800); // content script attaches its overlay
 
+      check("not mistaken for a live stream", await evalH(page, `
+        return !fixture.video().parentNode.querySelector(":scope > video-helper-controller")?.hasAttribute("data-live");`));
       check("speed overlay attached to the video", await evalH(page, `
         const v = fixture.video(); return !!v.parentNode.querySelector(":scope > video-helper-controller");`));
 
@@ -152,6 +155,68 @@ export async function runSuite(d, { origin1, origin2, shotsDir }) {
       check("no test errors", false, e.message);
     } finally {
       await d.closePage(page);
+    }
+  }
+
+  // ---- Live streams ---------------------------------------------------------
+  group = "live";
+  console.log("Live streams: speed control off by default");
+  {
+    // Make 1.1× the remembered speed, so we can see that live streams don't get it.
+    const prep = await d.open(`${origin1}/fixtures/html5.html`);
+    await waitFor(prep, "window.fixtureReady === true", 20000);
+    await sleep(800);
+    if ((await d.eval(prep, "fixture.video().playbackRate")) < 1.05) await d.key(prep, "d");
+    await sleep(600);
+    await d.closePage(prep);
+
+    const liveCases = [
+      ["live-infinity", "duration = Infinity (native HLS, dash.js, Shaka, Twitch)"],
+      ["live-growing", "growing duration (hls.js default)"],
+      ["jwplayer?live=1", "JW Player live flag"],
+    ];
+    const hostExpr = `fixture.video().parentNode.querySelector(":scope > video-helper-controller")`;
+    for (const [fixturePath, label] of liveCases) {
+      console.log("  " + label);
+      const page = await d.open(`${origin1}/fixtures/${fixturePath.includes("?") ? fixturePath.replace("?", ".html?") : fixturePath + ".html"}`);
+      try {
+        await waitFor(page, "window.fixtureReady === true", 20000);
+        const detected = await waitFor(page, `!!${hostExpr}?.hasAttribute("data-live")`, 15000);
+        if (!check("detected as a live stream", detected)) { await shot(page, `live-${fixturePath.split("?")[0]}-not-detected`); continue; }
+        await sleep(300);
+        const rate = () => d.eval(page, "fixture.video().playbackRate");
+        check("the remembered speed (1.1×) is not applied", (await rate()) === 1, String(await rate()));
+        await d.eval(page, "keysSeen.length = 0");
+        await d.key(page, "d");
+        check("D leaves the speed alone", (await rate()) === 1, String(await rate()));
+        check("…and the key goes on to the site", await d.eval(page, `keysSeen.includes("d")`));
+        // A player nudging the speed to catch up with the live edge must not be undone
+        // (for a normal paused video, the remembered speed would be restored).
+        await d.eval(page, "fixture.video().pause(), fixture.video().playbackRate = 1.05");
+        await sleep(400);
+        check("the player's own speed changes are left alone", (await rate()) === 1.05, String(await rate()));
+        await d.eval(page, "fixture.video().play()");
+        await shot(page, `live-${fixturePath.split("?")[0]}`);
+
+        if (fixturePath === "live-infinity") {
+          if (d.extensionEval) {
+            const setLive = (on) => d.extensionEval(`chrome.storage.local.get("settings").then((o) => chrome.storage.local.set({ settings: { ...(o.settings ?? {}), liveSpeedControl: ${on} } }))`);
+            await setLive(true);
+            await sleep(500);
+            const before = await rate();
+            await d.key(page, "d");
+            check("with \"allow speed control on live streams\" on, D works on a live stream",
+              Math.abs((await rate()) - (Math.round((before + 0.1) * 100) / 100)) < 1e-6, `${before} -> ${await rate()}`);
+            await setLive(false);
+          } else {
+            skip("\"allow speed control on live streams\" setting", "this browser's automation can't change extension storage");
+          }
+        }
+      } catch (e) {
+        check("no test errors", false, e.message);
+      } finally {
+        await d.closePage(page);
+      }
     }
   }
 

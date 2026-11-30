@@ -31,6 +31,8 @@
   // What jwplayer("player").setup({ file, aspectratio: "16:9" }) renders.
   const root = document.getElementById("player");
   root.className = "jwplayer jw-reset jw-state-playing jw-stretch-uniform jw-flag-aspect-mode jw-breakpoint-3";
+  // ?live: what JW Player shows for a live stream (it adds jw-flag-live to the container).
+  if (new URLSearchParams(location.search).has("live")) root.classList.add("jw-flag-live");
   root.setAttribute("role", "application"); root.tabIndex = 0; root.style.width = "100%";
   root.innerHTML = `
     <div class="jw-aspect jw-reset" style="padding-top: 56.25%"></div>

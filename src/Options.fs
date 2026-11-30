@@ -117,6 +117,7 @@ let private addRow (b: Binding) =
 let private render (s: Settings) =
     (checkbox "rememberSpeed").``checked`` <- s.RememberSpeed
     (checkbox "forceSpeed").``checked`` <- s.ForceSpeed
+    (checkbox "liveSpeedControl").``checked`` <- s.LiveSpeedControl
     (checkbox "audioSupport").``checked`` <- s.AudioSupport
     (checkbox "startHidden").``checked`` <- s.StartHidden
     (checkbox "askWhichVideo").``checked`` <- s.AskWhichVideo
@@ -179,6 +180,7 @@ let private read () : Result<Settings, string> =
         Ok
             { RememberSpeed = (checkbox "rememberSpeed").``checked``
               ForceSpeed = (checkbox "forceSpeed").``checked``
+              LiveSpeedControl = (checkbox "liveSpeedControl").``checked``
               AudioSupport = (checkbox "audioSupport").``checked``
               StartHidden = (checkbox "startHidden").``checked``
               AskWhichVideo = (checkbox "askWhichVideo").``checked``

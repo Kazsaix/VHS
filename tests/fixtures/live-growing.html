@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Live stream (growing duration)</title>
+<link rel="stylesheet" href="style.css"><script src="common.js"></script>
+<style>.player { position: relative; width: 640px; height: 360px; background: #000; } .player video { width: 100%; height: 100%; display: block; }</style>
+<header class="site">Live stream: finite duration that keeps growing (hls.js default live mode)</header>
+<main><div class="player"><video id="v" muted></video></div></main>
+<script>
+  // New "segments" keep arriving, like a live HLS playlist, so the duration grows.
+  const ms = new MediaSource();
+  v.src = URL.createObjectURL(ms);
+  ms.addEventListener("sourceopen", async () => {
+    const data = await (await fetch("/clip.webm")).arrayBuffer();
+    const sb = ms.addSourceBuffer('video/webm; codecs="vp8"');
+    sb.mode = "sequence";
+    const append = () => { if (!sb.updating) sb.appendBuffer(data); };
+    append();
+    sb.addEventListener("updateend", () => v.play().catch(() => {}), { once: true });
+    setInterval(append, 1200);
+  }, { once: true });
+  register({ video: () => v, player: () => document.querySelector(".player"), controls: () => null });
+</script>

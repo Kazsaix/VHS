@@ -3,6 +3,7 @@
     "Real pages for the opt-in live test (tests/run-from-wsl.sh --live).",
     "url: page to open. expect: player library you expect to find (informational; reported if not detected).",
     "start: optional CSS selector to click first (e.g. a consent button or a play overlay).",
+    "live: true for live streams (checks speed control is off); otherwise checks the video isn't mistaken for live.",
     "Sites change and some block automated browsers, so a failure here can be the site rather than the extension: check the screenshot."
   ],
   "sites": [
@@ -11,6 +12,7 @@
     { "name": "Video.js site", "url": "https://videojs.org/", "expect": "Video.js" },
     { "name": "Vimeo embed", "url": "https://player.vimeo.com/video/76979871", "expect": "Vimeo" },
     { "name": "YouTube embed (no-cookie)", "url": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ", "expect": "YouTube", "start": ".ytp-large-play-button" },
-    { "name": "NBC New York videos (JW Player)", "url": "https://www.nbcnewyork.com/videos/", "expect": "JW Player" }
+    { "name": "NBC New York videos (JW Player)", "url": "https://www.nbcnewyork.com/videos/", "expect": "JW Player" },
+    { "name": "NBC New York 24/7 live stream (JW Player)", "url": "https://www.nbcnewyork.com/watch/", "expect": "JW Player", "live": true }
   ]
 }

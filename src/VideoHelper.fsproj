@@ -15,6 +15,7 @@
     <Compile Include="Settings.fs" />
     <Compile Include="Messages.fs" />
     <Compile Include="DomUtil.fs" />
+    <Compile Include="Live.fs" />
     <Compile Include="SpeedController.fs" />
     <Compile Include="Maximizer.fs" />
     <Compile Include="Picker.fs" />

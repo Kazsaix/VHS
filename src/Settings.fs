@@ -73,6 +73,8 @@ type Settings =
         RememberSpeed: bool
         /// Undo any speed change made by the page itself.
         ForceSpeed: bool
+        /// Allow speed control on live streams (off: live streams are left at the player's speed).
+        LiveSpeedControl: bool
         /// Also control <audio> elements (keyboard only, no overlay).
         AudioSupport: bool
         /// Overlay starts hidden (press the display key to show it).
@@ -122,6 +124,7 @@ let defaultBindings =
 let defaults =
     { RememberSpeed = true
       ForceSpeed = false
+      LiveSpeedControl = false
       AudioSupport = false
       StartHidden = false
       Opacity = 0.5
@@ -184,6 +187,7 @@ let fromJs (o: obj) : Settings =
 
     { RememberSpeed = readBool o "rememberSpeed" d.RememberSpeed
       ForceSpeed = readBool o "forceSpeed" d.ForceSpeed
+      LiveSpeedControl = readBool o "liveSpeedControl" d.LiveSpeedControl
       AudioSupport = readBool o "audioSupport" d.AudioSupport
       StartHidden = readBool o "startHidden" d.StartHidden
       Opacity = readNum o "opacity" d.Opacity |> max 0.1 |> min 1.0
@@ -214,6 +218,7 @@ let toJs (s: Settings) : obj =
     createObj
         [ "rememberSpeed" ==> s.RememberSpeed
           "forceSpeed" ==> s.ForceSpeed
+          "liveSpeedControl" ==> s.LiveSpeedControl
           "audioSupport" ==> s.AudioSupport
           "startHidden" ==> s.StartHidden
           "opacity" ==> s.Opacity

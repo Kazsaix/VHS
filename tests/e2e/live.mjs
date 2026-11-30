@@ -98,11 +98,23 @@ export async function runLive(d, sitesFile, shotsDir) {
       const players = lib.name ? [lib] : [];
 
       check("speed overlay attached", await d.eval(page, `!!window.__liveVideo.parentNode?.querySelector(":scope > video-helper-controller")`));
+      const hostExpr = `window.__liveVideo.parentNode?.querySelector(":scope > video-helper-controller")`;
+      const liveNow = async () => d.eval(page, `!!${hostExpr}?.hasAttribute("data-live")`);
       const r0 = await d.eval(page, "window.__liveVideo.playbackRate");
-      await d.key(page, "d");
-      const r1 = await d.eval(page, "window.__liveVideo.playbackRate");
-      check("D speeds up", Math.abs(r1 - Math.round((r0 + 0.1) * 100) / 100) < 1e-6, `${r0} -> ${r1}`);
-      await d.key(page, "s");
+      if (site.live) {
+        let live = false;
+        for (let i = 0; i < 10 && !live; i++) { live = await liveNow(); if (!live) await sleep(1000); }
+        check("detected as a live stream", live);
+        await d.key(page, "d");
+        const r1 = await d.eval(page, "window.__liveVideo.playbackRate");
+        check("D leaves a live stream's speed alone", r1 === r0, `${r0} -> ${r1}`);
+      } else {
+        check("not mistaken for a live stream", !(await liveNow()));
+        await d.key(page, "d");
+        const r1 = await d.eval(page, "window.__liveVideo.playbackRate");
+        check("D speeds up", Math.abs(r1 - Math.round((r0 + 0.1) * 100) / 100) < 1e-6, `${r0} -> ${r1}`);
+        await d.key(page, "s");
+      }
 
       await d.toggleMaximize(page);
       await sleep(900);

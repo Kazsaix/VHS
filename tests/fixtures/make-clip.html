@@ -1,5 +1,40 @@
 <!doctype html><meta charset="utf-8"><title>make clip</title>
 <script>
+// Minimal EBML (WebM) editing: add a Duration element to Segment > Info.
+function readVint(b, p, isId) {
+  let len = 1, mask = 0x80;
+  while (len <= 8 && !(b[p] & mask)) { len++; mask >>= 1; }
+  let value = isId ? b[p] : b[p] & (mask - 1);
+  for (let i = 1; i < len; i++) value = value * 256 + b[p + i];
+  return { len, value, unknown: !isId && value === 2 ** (7 * len) - 1 };
+}
+const vint8 = (n) => { const out = new Uint8Array(8); out[0] = 0x01; for (let i = 7; i >= 1; i--) { out[i] = n % 256; n = Math.floor(n / 256); } return out; };
+const concat = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
+function fixDuration(b, ms) {
+  const hid = readVint(b, 0, true), hsz = readVint(b, hid.len);
+  const seg = hid.len + hsz.len + hsz.value;               // Segment element offset
+  const sid = readVint(b, seg, true), ssz = readVint(b, seg + sid.len);
+  let p = seg + sid.len + ssz.len;
+  while (p < b.length) {
+    const id = readVint(b, p, true), sz = readVint(b, p + id.len);
+    const start = p + id.len + sz.len, end = start + sz.value;
+    if (id.value === 0x1549a966) {                          // Info
+      for (let q = start; q < end; ) {
+        const cid = readVint(b, q, true), cs = readVint(b, q + cid.len);
+        if (cid.value === 0x4489) return b;                 // already has a Duration
+        q += cid.len + cs.len + cs.value;
+      }
+      const dur = new Uint8Array(11); dur.set([0x44, 0x89, 0x88]); new DataView(dur.buffer).setFloat64(3, ms);
+      const info = concat(b.subarray(p, p + id.len), vint8(sz.value + 11), b.subarray(start, end), dur);
+      const segSize = ssz.unknown ? b.subarray(seg + sid.len, seg + sid.len + ssz.len) : vint8(ssz.value + info.length - (end - p));
+      return concat(b.subarray(0, seg + sid.len), segSize, b.subarray(seg + sid.len + ssz.len, p), info, b.subarray(end));
+    }
+    if (sz.unknown) break;
+    p = end;
+  }
+  return b;
+}
+
 // Records a 4 s test clip (moving bar + frame counter) and uploads it to the test server,
 // which then serves it as /clip.webm (with Range support) to every fixture.
 (async () => {
@@ -16,7 +51,15 @@
   const chunks = []; rec.ondataavailable = (e) => chunks.push(e.data);
   rec.start(); await new Promise((r) => setTimeout(r, 4000)); rec.stop();
   await new Promise((r) => (rec.onstop = r)); clearInterval(timer);
-  const res = await fetch("/clip.webm", { method: "POST", body: new Blob(chunks, { type: "video/webm" }) });
+  // MediaRecorder writes no duration, so browsers report Infinity, which is exactly what a
+  // live stream looks like. Write the real duration into the file, then check it worked.
+  const bytes = fixDuration(new Uint8Array(await new Blob(chunks).arrayBuffer()), 4000);
+  const blob = new Blob([bytes], { type: "video/webm" });
+  const probe = document.createElement("video");
+  probe.src = URL.createObjectURL(blob);
+  await new Promise((r) => (probe.onloadedmetadata = r));
+  if (!Number.isFinite(probe.duration)) { window.clipError = "clip duration is " + probe.duration; return; }
+  const res = await fetch("/clip.webm", { method: "POST", body: blob });
   window.clipUploaded = res.ok;
 })();
 </script>

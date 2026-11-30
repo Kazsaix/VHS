@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Live stream (duration Infinity)</title>
+<link rel="stylesheet" href="style.css"><script src="common.js"></script>
+<style>.player { position: relative; width: 640px; height: 360px; background: #000; } .player video { width: 100%; height: 100%; display: block; }</style>
+<header class="site">Live stream: MSE with duration = Infinity (native HLS, dash.js, Shaka, Twitch)</header>
+<main><div class="player"><video id="v" muted></video></div></main>
+<script>
+  const ms = new MediaSource();
+  v.src = URL.createObjectURL(ms);
+  ms.addEventListener("sourceopen", async () => {
+    const sb = ms.addSourceBuffer('video/webm; codecs="vp8"');
+    sb.mode = "sequence";
+    sb.appendBuffer(await (await fetch("/clip.webm")).arrayBuffer());
+    sb.addEventListener("updateend", () => { ms.duration = Infinity; v.play().catch(() => {}); }, { once: true });
+  }, { once: true });
+  register({ video: () => v, player: () => document.querySelector(".player"), controls: () => null });
+</script>

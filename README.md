@@ -4,7 +4,7 @@ A small, self-built browser extension for HTML5 video, written in F# and compile
 [Fable](https://fable.io). It works in Firefox and in Chromium-based browsers (Chrome, Edge, Brave, Vivaldi…).
 
 - **Speed control.** A small speed label sits on each video; hover it to get buttons. Keyboard shortcuts
-  change the speed and seek. Inspired by Video Speed Controller.
+  change the speed and seek. Inspired by Video Speed Controller. **Live streams are left alone** (see below).
 - **Maximize in window.** A video fills the browser window (not OS fullscreen) and the rest of the page is
   hidden. The player's own controls stay usable. Works for videos inside embedded/cross-origin iframes.
   **If a page has several videos, you choose which one.** Inspired by Universal Video Maximizer.
@@ -37,9 +37,23 @@ skip the chooser by pressing **⤢** on a video's speed controller, which maximi
   speed presets.
 - **Settings** (*Settings…* in the popup, or the extension's options in the browser's extension manager): reassign or add keys
   (also play/pause and mute), set the step sizes, remember the last speed, stop sites from changing the speed,
+  allow speed control on live streams,
   set the controller opacity, choose the popup presets, and list sites where the speed controller is disabled.
 - To change the maximize shortcut, go to `chrome://extensions/shortcuts` (Chromium) or `about:addons` → ⚙ →
   *Manage Extension Shortcuts* (Firefox).
+
+**Live streams.** Speeding up a live stream only runs into the live edge, and live players (YouTube,
+Twitch, hls.js…) nudge the speed themselves to stay near it. So on a live stream, by default:
+
+- the controller shows **● LIVE** instead of a speed, and its − / + buttons are hidden;
+- S, D, R, G and the popup's speed buttons do nothing, and the key goes to the site instead;
+- your remembered speed isn't applied, and the player's own speed changes aren't undone;
+- seeking, play/pause, mute and maximize still work.
+
+A video counts as live if its duration is infinite (native HLS, dash.js, Shaka, Twitch), if its duration
+keeps growing while it plays (hls.js's default mode), or if the player marks it as live (JW Player, Video.js,
+YouTube, media-chrome, or site wrappers such as `.is-livestream`). Tick **"Allow speed control on live
+streams"** in Settings to control live streams like any other video.
 
 ## Building
 
@@ -106,6 +120,7 @@ src/
   Settings.fs         settings type, defaults, validation, storage
   Messages.fs         message protocol between background, popup and content scripts
   DomUtil.fs          DOM helpers (shadow-DOM-aware tree walking, etc.)
+  Live.fs             live-stream detection
   SpeedController.fs  overlay, keyboard shortcuts, remembered speed, sites that reset the speed
   Maximizer.fs        ranking candidate videos, finding the player around one, filling the window
   Picker.fs           the "which video?" chooser overlay
@@ -160,6 +175,7 @@ original layout. Players covered:
 | MSE streaming | Media Source Extensions, how hls.js, dash.js, Shaka and YouTube stream |
 | Shadow DOM player | video inside a web component's open shadow root |
 | Cross-origin iframe | YouTube/Vimeo-style embed, including keys pressed in the outer page |
+| Live streams | MSE with infinite duration, MSE with a growing duration (hls.js style), and the JW Player replica's live flag. Each must be detected as live, keep 1.0× instead of the remembered speed, pass speed keys through to the site, and leave the player's own speed changes alone. Every other player is checked *not* to be mistaken for live |
 
 Plus a page with four videos (two in the page, one in a cross-origin iframe, one tiny preview). It checks
 that the chooser appears, that numbers, clicks, <kbd>Enter</kbd> and <kbd>Esc</kbd> work, that ⤢ maximizes a
@@ -167,8 +183,8 @@ specific video (including inside the iframe), and that the "let me choose" setti
 
 **Live suite** (`tests/e2e/live.mjs`) runs the same speed and maximize checks on the real pages listed in
 `tests/live-sites.json`. It reports which player library actually wraps the video and saves screenshots to
-`build/e2e-shots/`. It includes NBC New York's video page, which runs the real JW Player. Add the sites you
-watch to that file. A live failure can be
+`build/e2e-shots/`. It includes NBC New York's video page and 24/7 live stream, both on the real JW Player
+(`"live": true` marks a live stream, whose speed control must be off). Add the sites you watch to that file. A live failure can be
 the site (consent walls, bot detection, layout changes), so check the screenshot.
 
 ## Known limitations

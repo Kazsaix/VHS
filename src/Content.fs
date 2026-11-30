@@ -37,7 +37,7 @@ let private onMessage (msg: obj) (respond: obj -> unit) : bool =
     | Kind.SetSpeed -> SpeedController.setSpeedAll (num msg "rate")
     | Kind.KeyAction ->
         match Settings.Action.ofId (str msg "action") with
-        | Some a -> SpeedController.runAction a (num msg "value")
+        | Some a -> SpeedController.runAction a (num msg "value") |> ignore
         | None -> ()
     | _ -> ()
 

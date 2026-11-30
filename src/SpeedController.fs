@@ -22,6 +22,9 @@ type Controller =
       mutable PrevRate: float
       mutable RevertCount: int
       mutable RevertWindowStart: float
+      /// Live-stream detection state; Live is re-evaluated as the media loads and plays.
+      LiveTracker: Live.Tracker
+      mutable Live: bool
       mutable Dispose: unit -> unit }
 
 let mutable private settings = Settings.defaults
@@ -53,6 +56,8 @@ button {
 }
 button:hover { background: rgba(255, 255, 255, 0.32); }
 .hidden, .tiny { display: none !important; }
+.ctl.live .speed::before { content: "● "; color: #ef4444; }
+.ctl.locked .speed-btn { display: none; }
 .hidden.flash { display: inline-flex !important; opacity: 1 !important; }
 """
 
@@ -61,10 +66,30 @@ let private fmt = formatSpeed
 let private isTracked (m: HTMLMediaElement) =
     controllers.Exists(fun c -> obj.ReferenceEquals(c.Media, m))
 
+/// Speed control is off for this media: it's a live stream and the user hasn't allowed it.
+let private speedLocked (c: Controller) = c.Live && not settings.LiveSpeedControl
+
+let private isSpeedAction =
+    function
+    | Slower
+    | Faster
+    | Reset
+    | Preferred -> true
+    | _ -> false
+
 // ---- Overlay --------------------------------------------------------------
 
 let private updateLabel (c: Controller) =
-    c.Label |> Option.iter (fun l -> l.textContent <- fmt c.Media.playbackRate)
+    let locked = speedLocked c
+    c.Label |> Option.iter (fun l -> l.textContent <- if locked then "LIVE" else fmt c.Media.playbackRate)
+
+    c.Panel
+    |> Option.iter (fun p ->
+        p.classList.toggle ("live", c.Live) |> ignore
+        p.classList.toggle ("locked", locked) |> ignore)
+
+    c.Host
+    |> Option.iter (fun h -> if c.Live then h.setAttribute ("data-live", "") else h.removeAttribute "data-live")
 
 let private applyVisibility (c: Controller) =
     c.Panel
@@ -182,14 +207,43 @@ let hasMedia () =
     prune ()
     controllers.Count > 0
 
-let runAction (action: Action) (value: float) =
+/// Run a keyboard/popup action. Returns false if nothing acted on it (e.g. a speed key on a
+/// live stream), so the key can go to the page instead.
+let runAction (action: Action) (value: float) : bool =
     if action = Display then
-        if hasMedia () then toggleHidden ()
+        hasMedia () && (toggleHidden (); true)
     else
-        targets () |> Array.iter (applyAction action value)
+        let ts = targets ()
+
+        if isSpeedAction action then
+            let locked, unlocked = ts |> Array.partition speedLocked
+            locked |> Array.iter flash // shows "LIVE" if the controller is hidden
+            unlocked |> Array.iter (applyAction action value)
+            unlocked.Length > 0
+        else
+            ts |> Array.iter (applyAction action value)
+            ts.Length > 0
 
 let setSpeedAll (rate: float) =
-    targets () |> Array.iter (fun c -> setRate c rate true)
+    targets ()
+    |> Array.iter (fun c -> if speedLocked c then flash c else setRate c rate true)
+
+// ---- Live streams -----------------------------------------------------------
+
+let private updateLive (c: Controller) =
+    let wasLive = c.Live
+    c.Live <- Live.isLive c.LiveTracker c.Media
+
+    if c.Live && not wasLive && not settings.LiveSpeedControl then
+        // Undo a remembered speed we applied before we knew this was live.
+        let m = c.Media
+
+        if abs (m.playbackRate - 1.0) > 0.001 && abs (m.playbackRate - c.Expected) < 0.001 then
+            trySetRate m 1.0
+
+        c.Expected <- 1.0
+
+    updateLabel c
 
 // ---- Page-initiated rate changes ----------------------------------------
 
@@ -197,7 +251,10 @@ let private onRateChange (c: Controller) =
     let m = c.Media
     let r = m.playbackRate
 
-    if abs (r - c.Expected) > 0.001 then
+    if speedLocked c then
+        // Live: the player adjusts the rate itself (catching up to the live edge). Leave it.
+        c.Expected <- r
+    elif abs (r - c.Expected) > 0.001 then
         let playing = not m.paused && m.readyState >= 3.0
         // Sites (e.g. when loading the next video) often reset the rate to 1. Revert that
         // when remembering speed, unless the page is fighting back in a loop.
@@ -220,7 +277,11 @@ let private onRateChange (c: Controller) =
     updateLabel c
 
 let private onLoadOrPlay (c: Controller) =
-    if settings.RememberSpeed then
+    updateLive c
+
+    if speedLocked c then
+        c.Expected <- c.Media.playbackRate
+    elif settings.RememberSpeed then
         if abs (c.Media.playbackRate - c.Expected) > 0.001 then
             trySetRate c.Media c.Expected
     else
@@ -274,6 +335,9 @@ let private createOverlay (c: Controller) =
         button "«" "Rewind" (act Rewind)
         button "−" "Slower" (act Slower)
         button "+" "Faster" (act Faster)
+        // Speed buttons are hidden on live streams (CSS .locked .speed-btn).
+        let btns = buttons.querySelectorAll "button"
+        for i in [ 2; 3 ] do (unbox<HTMLElement> (btns.item (float i))).classList.add "speed-btn"
         button "»" "Advance" (act Advance)
         button "×" "Hide controller" toggleHidden
 
@@ -305,12 +369,24 @@ let private attach (m: HTMLMediaElement) =
               PrevRate = 1.0
               RevertCount = 0
               RevertWindowStart = 0.0
+              LiveTracker = Live.newTracker ()
+              Live = false
               Dispose = ignore }
 
         let handlers: (string * (Event -> unit)) list =
             [ "ratechange", (fun _ -> onRateChange c)
               "loadedmetadata", (fun _ -> onLoadOrPlay c)
-              "play", (fun _ -> onLoadOrPlay c) ]
+              "play", (fun _ -> onLoadOrPlay c)
+              "playing", (fun _ -> updateLive c)
+              "durationchange",
+              (fun _ ->
+                  Live.onDurationChange c.LiveTracker m
+                  updateLive c)
+              "emptied",
+              (fun _ ->
+                  Live.reset c.LiveTracker
+                  c.Live <- false
+                  updateLabel c) ]
 
         for (name, h) in handlers do
             m.addEventListener (name, h)
@@ -329,8 +405,9 @@ let private attach (m: HTMLMediaElement) =
                 c.Host |> Option.iter (fun h -> h.remove ())
 
         controllers.Add c
+        updateLive c
 
-        if settings.RememberSpeed then
+        if settings.RememberSpeed && not (speedLocked c) then
             trySetRate m c.Expected
 
 // ---- Discovery ------------------------------------------------------------
@@ -367,9 +444,10 @@ let private onKeyDown (e: KeyboardEvent) =
         match settings.Bindings |> Array.tryFind (fun b -> b.Key = key) with
         | Some b ->
             if hasMedia () then
-                runAction b.Action b.Value
-                e.preventDefault ()
-                e.stopPropagation ()
+                // Keys we don't act on (speed keys on a live stream) go on to the page.
+                if runAction b.Action b.Value then
+                    e.preventDefault ()
+                    e.stopPropagation ()
             elif DomUtil.hasChildFrames () then
                 // The video may be in an iframe, which does not receive our key events.
                 relay b.Action b.Value
@@ -378,7 +456,7 @@ let private onKeyDown (e: KeyboardEvent) =
 let updateSettings (s: Settings) =
     let audioChanged = s.AudioSupport <> settings.AudioSupport
     settings <- s
-    controllers |> Seq.iter applyVisibility
+    controllers |> Seq.iter (fun c -> applyVisibility c; updateLabel c)
     if audioChanged && s.AudioSupport then scan document
 
 let updateLastSpeed (r: float) = lastSpeed <- r

@@ -14,7 +14,9 @@
     const sb = ms.addSourceBuffer('video/webm; codecs="vp8"');
     sb.mode = "sequence";
     sb.appendBuffer(await (await fetch("/clip.webm")).arrayBuffer());
-    sb.addEventListener("updateend", () => v.play().catch(() => {}), { once: true });
+    // Like hls.js/dash.js/Shaka for on-demand video: set the duration from the "playlist"
+    // (browsers don't all read it from the stream, and an unset duration means live).
+    sb.addEventListener("updateend", () => { ms.duration = 4; v.play().catch(() => {}); }, { once: true });
   }, { once: true });
   register({ video: () => v, player: () => document.querySelector(".player"), controls: () => document.querySelector(".bar") });
 </script>
