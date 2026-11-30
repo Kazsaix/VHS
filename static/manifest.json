@@ -9,7 +9,9 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": ["storage"],
+  "permissions": [
+    "storage"
+  ],
   "action": {
     "default_title": "Video Helper",
     "default_popup": "popup.html",
@@ -22,16 +24,14 @@
     "page": "options.html",
     "open_in_tab": true
   },
-  "commands": {
-    "toggle-maximize": {
-      "suggested_key": { "default": "Alt+Shift+M" },
-      "description": "Maximize / restore the main video"
-    }
-  },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
       "all_frames": true,
       "run_at": "document_idle"
     }
@@ -41,7 +41,11 @@
     "gecko": {
       "id": "{0f20e1a7-cc6b-4a51-8d26-5c2f693cf09f}",
       "strict_min_version": "140.0",
-      "data_collection_permissions": { "required": ["none"] }
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   }
 }

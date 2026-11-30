@@ -35,12 +35,22 @@ skip the chooser by pressing **⤢** on a video's speed controller, which maximi
   ignored while you type in a text field.
 - The **toolbar button** opens a popup with *Maximize video*, −/+ and rewind/advance buttons, and one-click
   speed presets.
-- **Settings** (*Settings…* in the popup, or the extension's options in the browser's extension manager): reassign or add keys
-  (also play/pause and mute), set the step sizes, remember the last speed, stop sites from changing the speed,
-  allow speed control on live streams,
-  set the controller opacity, choose the popup presets, and list sites where the speed controller is disabled.
-- To change the maximize shortcut, go to `chrome://extensions/shortcuts` (Chromium) or `about:addons` → ⚙ →
-  *Manage Extension Shortcuts* (Firefox).
+- **Settings** (*Settings…* in the popup, or the extension's options in the browser's extension manager):
+  **all keyboard shortcuts in one list**, including maximize. Reassign or add keys, including combinations
+  such as Ctrl/Alt/Shift/Meta + key (press them in the key box), and play/pause and mute. Also: step sizes,
+  remember the last speed, stop sites from changing the speed, allow speed control on live streams, mute ads,
+  "let me choose" for maximize, controller opacity, popup presets, and sites where the speed controller is
+  disabled. (Maximize used to be a browser-level shortcut. It now lives here, and saved settings from older
+  versions get Alt+Shift+M added automatically.)
+- Shortcuts work on any page with a video, including inside embedded iframes, but not while the focus is in
+  the browser's address bar or a text field.
+
+**Ads on YouTube and Twitch.** Ads are muted while they play, and the sound comes back when the content
+resumes. A video you'd muted yourself stays muted. The controller shows "AD · muted" meanwhile. Detection
+uses the markers the players themselves set (YouTube's `ad-showing` player class, Twitch's "Ad" label), so it
+also works for YouTube and Twitch players embedded on other sites. The sound stays off for the whole ad,
+even if the player turns it back on. If either site changes those markers, the selectors are in one table at
+the top of `src/AdMute.fs`. Turn this off with **"Mute ads on YouTube and Twitch"** in Settings.
 
 **Live streams.** Speeding up a live stream only runs into the live edge, and live players (YouTube,
 Twitch, hls.js…) nudge the speed themselves to stay near it. So on a live stream, by default:
@@ -121,9 +131,11 @@ src/
   Messages.fs         message protocol between background, popup and content scripts
   DomUtil.fs          DOM helpers (shadow-DOM-aware tree walking, etc.)
   Live.fs             live-stream detection
-  SpeedController.fs  overlay, keyboard shortcuts, remembered speed, sites that reset the speed
+  SpeedController.fs  overlay, speed/seek actions, remembered speed, sites that reset the speed
   Maximizer.fs        ranking candidate videos, finding the player around one, filling the window
   Picker.fs           the "which video?" chooser overlay
+  Keys.fs             all keyboard shortcuts (speed, seek, maximize…), on every page
+  AdMute.fs           muting YouTube/Twitch ads
   Content.fs          content script entry (every frame)
   Background.fs       background entry: maximize coordination, keyboard command
   Popup.fs, Options.fs
@@ -175,6 +187,8 @@ original layout. Players covered:
 | MSE streaming | Media Source Extensions, how hls.js, dash.js, Shaka and YouTube stream |
 | Shadow DOM player | video inside a web component's open shadow root |
 | Cross-origin iframe | YouTube/Vimeo-style embed, including keys pressed in the outer page |
+| YouTube and Twitch ads | **replicas** of each player's ad markers (real ads can't be triggered on demand, and both sites block automated browsers): muted when the ad starts, kept muted if the player unmutes mid-ad, sound back afterwards, a video you'd muted stays muted, and the setting turns it off |
+| Shortcuts | the default Alt+Shift+M maximizes and restores (all Firefox maximize tests go through it); older saved settings get it added; rebinding maximize to Ctrl+Alt+K takes effect; the settings page shows it and records key combinations |
 | Live streams | MSE with infinite duration, MSE with a growing duration (hls.js style), and the JW Player replica's live flag. Each must be detected as live, keep 1.0× instead of the remembered speed, pass speed keys through to the site, and leave the player's own speed changes alone. Every other player is checked *not* to be mistaken for live |
 
 Plus a page with four videos (two in the page, one in a cross-origin iframe, one tiny preview). It checks

@@ -114,7 +114,12 @@ let private onMessage (msg: obj) (sender: MessageSender) (respond: obj -> unit) 
 
     match kindOf msg with
     | Kind.ToggleMaximize ->
-        let tabId = num msg "tabId"
+        // From the popup: the tab it was opened over. From a page shortcut: the sender's tab.
+        let tabId =
+            match num msg "tabId", senderTab with
+            | t, _ when not (System.Double.IsNaN t) -> t
+            | _, Some t -> t
+            | _ -> nan
 
         startSafe (
             async {
@@ -160,22 +165,5 @@ let private onMessage (msg: obj) (sender: MessageSender) (respond: obj -> unit) 
         false
     | _ -> false
 
-let private onCommand (name: string) =
-    if name = "toggle-maximize" then
-        startSafe (
-            async {
-                let! tabs =
-                    api.tabs.query (createObj [ "active" ==> true; "currentWindow" ==> true ])
-                    |> awaitPromise
-
-                match tabs |> Array.tryHead |> Option.bind (fun t -> t.id) with
-                | Some tabId ->
-                    let! _ = toggleMaximize tabId
-                    ()
-                | None -> ()
-            }
-        )
-
 // Listeners must be registered synchronously at start-up (service worker rule).
 api.runtime.onMessage.addListener (MessageListener(fun msg sender respond -> onMessage msg sender respond))
-api.commands.onCommand.addListener (System.Action<string>(onCommand))

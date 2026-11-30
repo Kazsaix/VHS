@@ -16,9 +16,10 @@ type Action =
     | Display
     | Pause
     | Mute
+    | Maximize
 
 module Action =
-    let all = [| Slower; Faster; Reset; Preferred; Rewind; Advance; Display; Pause; Mute |]
+    let all = [| Slower; Faster; Reset; Preferred; Rewind; Advance; Display; Pause; Mute; Maximize |]
 
     let id =
         function
@@ -31,6 +32,7 @@ module Action =
         | Display -> "display"
         | Pause -> "pause"
         | Mute -> "mute"
+        | Maximize -> "maximize"
 
     let ofId (s: string) = all |> Array.tryFind (fun a -> id a = s)
 
@@ -45,12 +47,14 @@ module Action =
         | Display -> "Show/hide controller"
         | Pause -> "Play/pause"
         | Mute -> "Mute/unmute"
+        | Maximize -> "Maximize / restore video"
 
     let hasValue =
         function
         | Display
         | Pause
-        | Mute -> false
+        | Mute
+        | Maximize -> false
         | _ -> true
 
     let defaultValue =
@@ -63,9 +67,30 @@ module Action =
         | Advance -> 10.0
         | Display
         | Pause
-        | Mute -> 0.0
+        | Mute
+        | Maximize -> 0.0
 
-type Binding = { Action: Action; Key: string; Value: float }
+/// Modifier keys of a shortcut. Plain shortcuts (none of Ctrl/Alt/Meta) match on the
+/// character typed, with or without Shift; shortcuts with modifiers match exactly.
+type Modifiers =
+    { Ctrl: bool
+      Alt: bool
+      Shift: bool
+      Meta: bool }
+
+let noMods =
+    { Ctrl = false
+      Alt = false
+      Shift = false
+      Meta = false }
+
+type Binding =
+    { Action: Action
+      Key: string
+      Value: float
+      Mods: Modifiers }
+
+let hasModifiers (m: Modifiers) = m.Ctrl || m.Alt || m.Meta
 
 type Settings =
     {
@@ -87,6 +112,9 @@ type Settings =
         DisabledSites: string[]
         /// When a page has several videos, let the user pick which one to maximize.
         AskWhichVideo: bool
+        /// Mute YouTube and Twitch ads while they play.
+        MuteAds: bool
+        /// All keyboard shortcuts, including maximize.
         Bindings: Binding[]
     }
 
@@ -112,14 +140,43 @@ let displayKey (k: string) =
     | k when k.Length = 1 -> k.ToUpperInvariant()
     | k -> k
 
+/// Key name stored for a key press. Plain shortcuts use the character typed. Shortcuts with
+/// Ctrl/Alt/Meta use the physical letter/digit key (`code`), since e.g. Alt+M types "µ" on macOS.
+let keyName (withModifiers: bool) (key: string) (code: string) =
+    if withModifiers && not (isNull code) && code.StartsWith "Key" && code.Length = 4 then
+        code.Substring(3).ToLowerInvariant()
+    elif withModifiers && not (isNull code) && code.StartsWith "Digit" && code.Length = 6 then
+        code.Substring 5
+    else
+        normalizeKey key
+
+/// "Alt+Shift+M"
+let displayBinding (key: string) (m: Modifiers) =
+    (if m.Ctrl then "Ctrl+" else "")
+    + (if m.Alt then "Alt+" else "")
+    + (if m.Shift && hasModifiers m then "Shift+" else "")
+    + (if m.Meta then "Meta+" else "")
+    + displayKey key
+
+let private bind action key value =
+    { Action = action
+      Key = key
+      Value = value
+      Mods = noMods }
+
+let defaultMaximizeBinding =
+    { bind Maximize "m" 0.0 with
+        Mods = { noMods with Alt = true; Shift = true } }
+
 let defaultBindings =
-    [| { Action = Slower; Key = "s"; Value = 0.1 }
-       { Action = Faster; Key = "d"; Value = 0.1 }
-       { Action = Reset; Key = "r"; Value = 1.0 }
-       { Action = Rewind; Key = "z"; Value = 10.0 }
-       { Action = Advance; Key = "x"; Value = 10.0 }
-       { Action = Preferred; Key = "g"; Value = 1.8 }
-       { Action = Display; Key = "v"; Value = 0.0 } |]
+    [| bind Slower "s" 0.1
+       bind Faster "d" 0.1
+       bind Reset "r" 1.0
+       bind Rewind "z" 10.0
+       bind Advance "x" 10.0
+       bind Preferred "g" 1.8
+       bind Display "v" 0.0
+       defaultMaximizeBinding |]
 
 let defaults =
     { RememberSpeed = true
@@ -131,6 +188,7 @@ let defaults =
       Presets = [| 1.0; 1.25; 1.5; 1.75; 2.0; 2.5; 3.0 |]
       DisabledSites = [| "instagram.com"; "x.com"; "twitter.com"; "imgur.com"; "teams.microsoft.com"; "meet.google.com" |]
       AskWhichVideo = true
+      MuteAds = true
       Bindings = defaultBindings }
 
 /// Value of the first binding for an action (used by overlay and popup buttons).
@@ -179,8 +237,17 @@ let private bindingOfJs (b: obj) =
         Some
             { Action = a
               Key = normalizeKey k
-              Value = readNum b "value" (Action.defaultValue a) }
+              Value = readNum b "value" (Action.defaultValue a)
+              Mods =
+                { Ctrl = readBool b "ctrl" false
+                  Alt = readBool b "alt" false
+                  Shift = readBool b "shift" false
+                  Meta = readBool b "meta" false } }
     | _ -> None
+
+/// Stored settings format. Version 2 moved the maximize shortcut from the browser's own
+/// shortcut settings into ours: older saved shortcut lists get the default one added.
+let private formatVersion = 2.0
 
 let fromJs (o: obj) : Settings =
     let d = defaults
@@ -208,15 +275,23 @@ let fromJs (o: obj) : Settings =
                 | _ -> None)
         | None -> d.DisabledSites
       AskWhichVideo = readBool o "askWhichVideo" d.AskWhichVideo
+      MuteAds = readBool o "muteAds" d.MuteAds
       Bindings =
         match readArr o "bindings" with
-        | Some xs -> xs |> Array.choose bindingOfJs
+        | Some xs ->
+            let saved = xs |> Array.choose bindingOfJs
+
+            if readNum o "version" 1.0 < 2.0 && not (saved |> Array.exists (fun b -> b.Action = Maximize)) then
+                Array.append saved [| defaultMaximizeBinding |]
+            else
+                saved
         | None -> d.Bindings }
 
 let toJs (s: Settings) : obj =
     // ResizeArray compiles to a plain JS Array (float[] would become a Float64Array).
     createObj
-        [ "rememberSpeed" ==> s.RememberSpeed
+        [ "version" ==> formatVersion
+          "rememberSpeed" ==> s.RememberSpeed
           "forceSpeed" ==> s.ForceSpeed
           "liveSpeedControl" ==> s.LiveSpeedControl
           "audioSupport" ==> s.AudioSupport
@@ -225,11 +300,19 @@ let toJs (s: Settings) : obj =
           "presets" ==> ResizeArray(s.Presets)
           "disabledSites" ==> ResizeArray(s.DisabledSites)
           "askWhichVideo" ==> s.AskWhichVideo
+          "muteAds" ==> s.MuteAds
           "bindings"
           ==> ResizeArray(
               s.Bindings
               |> Array.map (fun b ->
-                  createObj [ "action" ==> Action.id b.Action; "key" ==> b.Key; "value" ==> b.Value ])
+                  createObj
+                      [ "action" ==> Action.id b.Action
+                        "key" ==> b.Key
+                        "value" ==> b.Value
+                        "ctrl" ==> b.Mods.Ctrl
+                        "alt" ==> b.Mods.Alt
+                        "shift" ==> b.Mods.Shift
+                        "meta" ==> b.Mods.Meta ])
           ) ]
 
 // ---- Storage --------------------------------------------------------------

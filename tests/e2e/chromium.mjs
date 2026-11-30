@@ -101,11 +101,16 @@ export async function launch({ exe, extDir, tmp, offline = true }) {
       return page;
     },
     eval: evaluate,
-    async key(page, k) {
+    /// Press a key, optionally with modifiers: key(page, "m", ["Alt", "Shift"]).
+    async key(page, k, mods = []) {
       await activate(page);
+      const bits = { Alt: 1, Ctrl: 2, Meta: 4, Shift: 8 };
+      const modifiers = mods.reduce((n, m) => n | bits[m], 0);
       const info = keyInfo(k);
-      await send("Input.dispatchKeyEvent", { type: "keyDown", ...info }, page.sessionId);
-      await send("Input.dispatchKeyEvent", { type: "keyUp", ...info, text: undefined }, page.sessionId);
+      if (mods.includes("Shift") && k.length === 1) info.key = k.toUpperCase();
+      if (mods.some((m) => m !== "Shift")) delete info.text; // Ctrl/Alt/Meta combos type nothing
+      await send("Input.dispatchKeyEvent", { type: "keyDown", modifiers, ...info }, page.sessionId);
+      await send("Input.dispatchKeyEvent", { type: "keyUp", modifiers, ...info, text: undefined }, page.sessionId);
       await sleep(150);
     },
     async move(page, x, y) {

@@ -132,6 +132,15 @@ export async function runSuite(d, { origin1, origin2, shotsDir }) {
       check("Esc restores the page", after.left === 0, `${after.left} marks left`);
       check("player back to its original size", Math.abs(after.b.w - before.w) <= 2 && Math.abs(after.b.h - before.h) <= 2,
         `${JSON.stringify(before)} -> ${JSON.stringify(after.b)}`);
+
+      if (id === "html5") {
+        await d.key(page, "m", ["Alt", "Shift"]);
+        await sleep(700);
+        check("Alt+Shift+M (default shortcut, set in our settings) maximizes", await evalH(page, "return !!target();"));
+        await d.key(page, "m", ["Alt", "Shift"]);
+        await sleep(700);
+        check("…and pressing it again restores", (await evalH(page, "return marked(document);")) === 0);
+      }
     } catch (e) {
       check("no test errors", false, e.message);
     } finally {
@@ -340,6 +349,117 @@ export async function runSuite(d, { origin1, origin2, shotsDir }) {
     } finally {
       await d.closePage(page);
     }
+  }
+
+  // ---- Ads -------------------------------------------------------------------
+  for (const [id, label] of [["youtube-ad", "YouTube ad (replica of its player markers)"], ["twitch-ad", "Twitch ad (replica of its player markers)"]]) {
+    group = id;
+    console.log(label);
+    const page = await d.open(`${origin1}/fixtures/${id}.html`);
+    try {
+      check("player loads and plays", await waitFor(page, "window.fixtureReady === true", 20000));
+      await sleep(800);
+      const muted = () => d.eval(page, "fixture.video().muted");
+      const badge = () => evalH(page, `return fixture.video().parentNode.querySelector(":scope > video-helper-controller")?.getAttribute("data-badge") ?? null;`);
+      await d.eval(page, "fixture.video().muted = false");
+      await d.eval(page, "ad(true)");
+      await sleep(900);
+      check("muted when an ad starts", await muted());
+      check("controller shows \"AD · muted\"", (await badge()) === "AD · muted", String(await badge()));
+      await shot(page, `${id}-muted`);
+      await d.eval(page, "fixture.video().muted = false"); // the player re-applies its volume mid-ad
+      await sleep(900);
+      check("stays muted if the player unmutes during the ad", await muted());
+      await d.eval(page, "ad(false)");
+      await sleep(900);
+      check("sound comes back when the ad ends", !(await muted()));
+      check("controller back to the speed", (await badge()) === null, String(await badge()));
+      await d.eval(page, "(fixture.video().muted = true, ad(true))");
+      await sleep(900);
+      await d.eval(page, "ad(false)");
+      await sleep(900);
+      check("a video you muted yourself stays muted after the ad", await muted());
+
+      if (id === "youtube-ad") {
+        if (d.extensionEval) {
+          const setMute = (on) => d.extensionEval(`chrome.storage.local.get("settings").then((o) => chrome.storage.local.set({ settings: { ...(o.settings ?? {}), muteAds: ${on} } }))`);
+          await setMute(false);
+          await sleep(400);
+          await d.eval(page, "(fixture.video().muted = false, ad(true))");
+          await sleep(900);
+          check("with \"Mute ads\" off, ads aren't muted", !(await muted()));
+          await d.eval(page, "ad(false)");
+          await setMute(true);
+        } else {
+          skip("\"Mute ads\" setting off", "this browser's automation can't change extension storage");
+        }
+      }
+    } catch (e) {
+      check("no test errors", false, e.message);
+    } finally {
+      await d.closePage(page);
+    }
+  }
+
+  // ---- Shortcut settings --------------------------------------------------------
+  group = "shortcuts";
+  console.log("Shortcuts are all in our settings");
+  if (d.extensionEval) {
+    const page = await d.open(`${origin1}/fixtures/html5.html`);
+    try {
+      await waitFor(page, "window.fixtureReady === true", 20000);
+      await sleep(800);
+      const maximized = () => evalH(page, "return !!target();");
+      const store = (settings) => d.extensionEval(`chrome.storage.local.set({ settings: ${JSON.stringify(settings)} })`);
+
+      // Settings saved by an older version: no maximize shortcut in the list (it used to be a browser command).
+      await store({ bindings: [{ action: "slower", key: "s", value: 0.1 }, { action: "faster", key: "d", value: 0.1 }] });
+      await sleep(500);
+      await d.key(page, "m", ["Alt", "Shift"]);
+      await sleep(700);
+      check("older saved settings get the Alt+Shift+M maximize shortcut added", await maximized());
+      await d.key(page, "Escape");
+      await sleep(500);
+
+      // Rebinding maximize in our settings takes effect (no browser shortcut page involved).
+      await store({ version: 2, bindings: [{ action: "maximize", key: "k", value: 0, ctrl: true, alt: true }, { action: "faster", key: "d", value: 0.1 }] });
+      await sleep(500);
+      await d.key(page, "m", ["Alt", "Shift"]);
+      await sleep(700);
+      check("after rebinding, the old Alt+Shift+M does nothing", !(await maximized()));
+      await d.key(page, "k", ["Ctrl", "Alt"]);
+      await sleep(700);
+      check("…and the new Ctrl+Alt+K maximizes", await maximized());
+      await d.key(page, "Escape");
+      await sleep(500);
+
+      // The settings page shows the maximize shortcut and records key combinations.
+      await d.extensionEval(`chrome.storage.local.remove("settings")`);
+      await d.extensionEval("location.reload()").catch(() => {});
+      await sleep(1500);
+      const rowsShown = await d.extensionEval(`[...document.querySelectorAll("#bindings tbody tr")]
+        .map((tr) => tr.querySelector("select").value + "=" + tr.querySelector("input.key").value).join(", ")`);
+      check("settings page lists maximize with Alt+Shift+M alongside the speed keys",
+        rowsShown.includes("maximize=Alt+Shift+M") && rowsShown.includes("faster=D"), rowsShown);
+      const recorded = await d.extensionEval(`(() => {
+        const tr = [...document.querySelectorAll("#bindings tbody tr")].find((r) => r.querySelector("select").value === "maximize");
+        const box = tr.querySelector("input.key");
+        box.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", ctrlKey: true, altKey: true, bubbles: true }));
+        document.getElementById("save").click();
+        return box.value; })()`);
+      await sleep(600);
+      const saved = await d.extensionEval(`chrome.storage.local.get("settings").then((o) => o.settings.bindings.find((b) => b.action === "maximize"))`);
+      check("pressing Ctrl+Alt+K in the key box records and saves it",
+        recorded === "Ctrl+Alt+K" && saved?.key === "k" && saved.ctrl && saved.alt && !saved.shift, JSON.stringify({ recorded, saved }));
+    } catch (e) {
+      check("no test errors", false, e.message);
+    } finally {
+      await d.extensionEval(`chrome.storage.local.remove("settings")`); // back to defaults
+      await sleep(400);
+      await d.closePage(page);
+    }
+  } else {
+    skip("rebinding shortcuts / settings migration", "this browser's automation can't change extension storage");
   }
 
   group = "extension";

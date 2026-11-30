@@ -1,6 +1,5 @@
 // Driver for Firefox over WebDriver BiDi. The extension is temporarily installed into a
-// throwaway profile. System access is enabled only so the test can fire the extension's
-// keyboard command (synthesized key presses don't reach browser-level shortcuts).
+// throwaway profile.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -27,8 +26,8 @@ export async function launch({ exe, extDir, tmp, offline = true }) {
     ] : []),
   ].join("\n"));
   const proc = spawn(exe, ["--headless", "--no-remote", "--profile", profile, "--remote-debugging-port", "0",
-    "--remote-allow-system-access", "--width", "1100", "--height", "900"],
-    { stdio: "ignore", env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } });
+    "--width", "1100", "--height", "900"],
+    { stdio: "ignore" });
 
   let ws, nextId = 1;
   const pending = new Map();
@@ -62,7 +61,6 @@ export async function launch({ exe, extDir, tmp, offline = true }) {
   const session = await send("session.new", { capabilities: {} });
   await send("session.subscribe", { events: ["log.entryAdded"] });
   await send("webExtension.install", { extensionData: { type: "path", path: extDir } });
-  const chromeCtx = (await send("browsingContext.getTree", { "moz:scope": "chrome" })).contexts[0].context;
 
   const evaluate = async (context, expression) => {
     const r = await send("script.evaluate", {
@@ -86,10 +84,16 @@ export async function launch({ exe, extDir, tmp, offline = true }) {
       return context;
     },
     eval: evaluate,
-    async key(context, k) {
+    /// Press a key, optionally with modifiers: key(context, "m", ["Alt", "Shift"]).
+    async key(context, k, mods = []) {
       await activate(context);
-      const value = keyValue(k);
-      await send("input.performActions", { context, actions: [{ type: "key", id: "kb", actions: [{ type: "keyDown", value }, { type: "keyUp", value }] }] });
+      const modKeys = { Alt: "\uE00A", Shift: "\uE008", Ctrl: "\uE009", Meta: "\uE03D" };
+      const value = mods.includes("Shift") && k.length === 1 ? k.toUpperCase() : keyValue(k);
+      const down = mods.map((m) => ({ type: "keyDown", value: modKeys[m] }));
+      const up = mods.map((m) => ({ type: "keyUp", value: modKeys[m] })).reverse();
+      await send("input.performActions", { context, actions: [{ type: "key", id: "kb",
+        actions: [...down, { type: "keyDown", value }, { type: "keyUp", value }, ...up] }] });
+      await send("input.releaseActions", { context });
       await sleep(150);
     },
     async move(context, x, y) {
@@ -124,13 +128,9 @@ export async function launch({ exe, extDir, tmp, offline = true }) {
       return Buffer.from((await send("browsingContext.captureScreenshot", { context })).data, "base64");
     },
     /// Fires the extension's Alt+Shift+M command, as the user would.
+    /// Presses the default maximize shortcut, as a user would.
     async toggleMaximize(context) {
-      await activate(context);
-      const r = await send("script.evaluate", { target: { context: chromeCtx }, awaitPromise: false, expression: `(() => {
-        const keys = [...document.querySelectorAll("keyset[id^='ext-keyset-id-'] key")];
-        keys.forEach((k) => k.doCommand());
-        return keys.length; })()` });
-      if (r.type !== "success" || r.result.value !== 1) throw new Error("extension command not found");
+      await this.key(context, "m", ["Alt", "Shift"]);
       return null;
     },
     extensionEval: null, // Firefox automation can't open moz-extension:// pages

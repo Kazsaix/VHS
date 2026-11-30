@@ -55,24 +55,31 @@ let private start () =
 
         let! settings = Settings.load ()
         let! lastSpeed = Settings.loadLastSpeed ()
+        let speedEnabled = not (Settings.isSiteDisabled settings window.location.hostname)
 
-        if not (Settings.isSiteDisabled settings window.location.hostname) then
-            SpeedController.start
-                settings
-                lastSpeed
-                (fun action value ->
-                    send (
-                        create Kind.RelayKeyAction [ "action" ==> Settings.Action.id action; "value" ==> value ]
-                    ))
-                (fun video ->
-                    if Maximizer.isMaximized () then
-                        send (create Kind.RequestRestore [])
-                    else
-                        Maximizer.requestDirect video
-                        send (create Kind.RequestDirectMaximize []))
+        // Shortcuts and ad muting run on every page; only the speed controller can be disabled per site.
+        Keys.start
+            settings
+            (fun () -> send (create Kind.ToggleMaximize []))
+            (fun action value ->
+                send (create Kind.RelayKeyAction [ "action" ==> Settings.Action.id action; "value" ==> value ]))
 
-            Settings.onSettingsChanged SpeedController.updateSettings
+        if speedEnabled then
+            SpeedController.start settings lastSpeed (fun video ->
+                if Maximizer.isMaximized () then
+                    send (create Kind.RequestRestore [])
+                else
+                    Maximizer.requestDirect video
+                    send (create Kind.RequestDirectMaximize []))
+
             Settings.onLastSpeedChanged SpeedController.updateLastSpeed
+
+        AdMute.start settings.MuteAds
+
+        Settings.onSettingsChanged (fun s ->
+            Keys.updateSettings s
+            AdMute.updateSettings s.MuteAds
+            if speedEnabled then SpeedController.updateSettings s)
     }
 
 startSafe (start ())

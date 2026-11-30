@@ -39,19 +39,10 @@ type Tabs =
     abstract query: queryInfo: obj -> JS.Promise<Tab[]>
     abstract sendMessage: tabId: float * message: obj * ?options: obj -> JS.Promise<obj>
 
-type Command =
-    abstract name: string option
-    abstract shortcut: string option
-
-type Commands =
-    abstract onCommand: ExtEvent<System.Action<string>>
-    abstract getAll: unit -> JS.Promise<Command[]>
-
 type ExtensionApi =
     abstract runtime: Runtime
     abstract storage: Storage
     abstract tabs: Tabs
-    abstract commands: Commands
 
 /// `browser` on Firefox, `chrome` on Chromium. Both return promises under Manifest V3.
 /// The `runtime.id` check guards against a page element with id="browser" shadowing the global.

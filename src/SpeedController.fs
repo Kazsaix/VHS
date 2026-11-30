@@ -25,12 +25,13 @@ type Controller =
       /// Live-stream detection state; Live is re-evaluated as the media loads and plays.
       LiveTracker: Live.Tracker
       mutable Live: bool
+      /// Short note shown instead of the speed, e.g. "AD · muted".
+      mutable Badge: string option
       mutable Dispose: unit -> unit }
 
 let mutable private settings = Settings.defaults
 let mutable private lastSpeed = 1.0
 let mutable private hidden = false
-let mutable private relay: Action -> float -> unit = fun _ _ -> ()
 let mutable private maximizeThis: HTMLMediaElement -> unit = ignore
 let mutable private saveTimer = 0
 let private controllers = ResizeArray<Controller>()
@@ -81,7 +82,20 @@ let private isSpeedAction =
 
 let private updateLabel (c: Controller) =
     let locked = speedLocked c
-    c.Label |> Option.iter (fun l -> l.textContent <- if locked then "LIVE" else fmt c.Media.playbackRate)
+
+    c.Label
+    |> Option.iter (fun l ->
+        l.textContent <-
+            match c.Badge with
+            | Some text -> text
+            | None when locked -> "LIVE"
+            | None -> fmt c.Media.playbackRate)
+
+    c.Host
+    |> Option.iter (fun h ->
+        match c.Badge with
+        | Some text -> h.setAttribute ("data-badge", text)
+        | None -> h.removeAttribute "data-badge")
 
     c.Panel
     |> Option.iter (fun p ->
@@ -188,7 +202,8 @@ let private applyAction (action: Action) (value: float) (c: Controller) =
             else min t d
     | Pause -> if m.paused then playMedia m else m.pause ()
     | Mute -> m.muted <- not m.muted
-    | Display -> ()
+    | Display
+    | Maximize -> () // handled elsewhere (Keys / Maximizer)
 
 let private prune () =
     let gone = controllers |> Seq.filter (fun c -> not (c.Media?isConnected: bool)) |> Seq.toArray
@@ -202,6 +217,14 @@ let private targets () =
     prune ()
     let playing = controllers |> Seq.filter (fun c -> not c.Media.paused) |> Seq.toArray
     if playing.Length > 0 then playing else controllers.ToArray()
+
+/// Show a short note instead of the speed on this media's controller (None: back to normal).
+let setBadge (m: HTMLMediaElement) (text: string option) =
+    controllers
+    |> Seq.tryFind (fun c -> obj.ReferenceEquals(c.Media, m))
+    |> Option.iter (fun c ->
+        c.Badge <- text
+        updateLabel c)
 
 let hasMedia () =
     prune ()
@@ -371,6 +394,7 @@ let private attach (m: HTMLMediaElement) =
               RevertWindowStart = 0.0
               LiveTracker = Live.newTracker ()
               Live = false
+              Badge = None
               Dispose = ignore }
 
         let handlers: (string * (Event -> unit)) list =
@@ -437,22 +461,6 @@ let private onMutations (records: obj[]) =
 
     if removed then prune ()
 
-let private onKeyDown (e: KeyboardEvent) =
-    if not (e.ctrlKey || e.altKey || e.metaKey) && not (DomUtil.isEditableTarget e) then
-        let key = normalizeKey e.key
-
-        match settings.Bindings |> Array.tryFind (fun b -> b.Key = key) with
-        | Some b ->
-            if hasMedia () then
-                // Keys we don't act on (speed keys on a live stream) go on to the page.
-                if runAction b.Action b.Value then
-                    e.preventDefault ()
-                    e.stopPropagation ()
-            elif DomUtil.hasChildFrames () then
-                // The video may be in an iframe, which does not receive our key events.
-                relay b.Action b.Value
-        | None -> ()
-
 let updateSettings (s: Settings) =
     let audioChanged = s.AudioSupport <> settings.AudioSupport
     settings <- s
@@ -461,20 +469,13 @@ let updateSettings (s: Settings) =
 
 let updateLastSpeed (r: float) = lastSpeed <- r
 
-let start
-    (s: Settings)
-    (initialSpeed: float)
-    (relayAction: Action -> float -> unit)
-    (onMaximizeThis: HTMLMediaElement -> unit)
-    =
+let start (s: Settings) (initialSpeed: float) (onMaximizeThis: HTMLMediaElement -> unit) =
     settings <- s
     lastSpeed <- initialSpeed
     hidden <- s.StartHidden
-    relay <- relayAction
     maximizeThis <- onMaximizeThis
     observer <- newMutationObserver (System.Action<obj[], obj>(fun records _ -> onMutations records))
     observe document
     scan document
-    window.addEventListener ("keydown", (fun e -> onKeyDown (e :?> KeyboardEvent)), true)
     window.addEventListener ("resize", (fun _ -> repositionAll ()))
     document.addEventListener ("fullscreenchange", (fun _ -> repositionAll ()))

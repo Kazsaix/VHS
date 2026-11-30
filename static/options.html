@@ -25,8 +25,10 @@
 
   <section>
     <h2>Keyboard shortcuts</h2>
-    <p class="hint">Click a key box, then press the key. Letters work with or without Shift. Shortcuts are
-      ignored while you type in text fields. "Reset" and "Preferred" toggle between their value and the previous speed.</p>
+    <p class="hint">All of Video Helper's shortcuts, including maximize. Click a key box, then press the key or a
+      combination (e.g. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>). Plain letters work with or without Shift.
+      Shortcuts are ignored while you type in text fields. "Reset" and "Preferred" toggle between their value and the
+      previous speed. <kbd>Esc</kbd> always restores a maximized video or cancels choosing one.</p>
     <table id="bindings">
       <thead><tr><th>Action</th><th>Key</th><th>Value</th><th></th></tr></thead>
       <tbody></tbody>
@@ -40,9 +42,15 @@
     <p class="hint">When choosing: click a video or press its number; <kbd>Enter</kbd> takes the suggested one (1),
       <kbd>Esc</kbd> cancels. When unticked, the largest playing video is used. You can always maximize a specific
       video with the ⤢ button on its speed controller.</p>
-    <p class="hint">The maximize shortcut (default <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) is managed by the browser:
-      <code>chrome://extensions/shortcuts</code> in Chromium browsers, or <code>about:addons</code> → ⚙ →
-      Manage Extension Shortcuts in Firefox. Press <kbd>Esc</kbd> to restore a maximized video.</p>
+    <p class="hint">The maximize shortcut is set under Keyboard shortcuts above (default
+      <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>).</p>
+  </section>
+
+  <section>
+    <h2>Ads</h2>
+    <label class="check"><input type="checkbox" id="muteAds"> Mute ads on YouTube and Twitch</label>
+    <p class="hint">The sound comes back when the ad ends (unless you had muted the video yourself). The speed
+      controller shows “AD · muted” meanwhile. This works in YouTube and Twitch players embedded on other sites too.</p>
   </section>
 
   <section>

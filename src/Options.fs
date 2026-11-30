@@ -15,7 +15,8 @@ type private Row =
       Action: HTMLSelectElement
       KeyInput: HTMLInputElement
       ValueInput: HTMLInputElement
-      mutable Key: string }
+      mutable Key: string
+      mutable Mods: Modifiers }
 
 let private rows = ResizeArray<Row>()
 
@@ -45,8 +46,8 @@ let private addRow (b: Binding) =
     let key: HTMLInputElement = unbox (document.createElement "input")
     key.readOnly <- true
     key.className <- "key"
-    key.value <- displayKey b.Key
-    key.title <- "Click, then press a key"
+    key.value <- if b.Key = "" then "" else displayBinding b.Key b.Mods
+    key.title <- "Click, then press a key or a combination such as Alt+Shift+M"
 
     let value: HTMLInputElement = unbox (document.createElement "input")
     value.``type`` <- "number"
@@ -62,7 +63,8 @@ let private addRow (b: Binding) =
           Action = select
           KeyInput = key
           ValueInput = value
-          Key = b.Key }
+          Key = b.Key
+          Mods = b.Mods }
 
     let syncValueState () =
         match Action.ofId select.value with
@@ -87,7 +89,7 @@ let private addRow (b: Binding) =
             let k = e :?> KeyboardEvent
 
             match k.key with
-            | "Tab" -> ()
+            | "Tab" when not (k.ctrlKey || k.altKey || k.metaKey) -> ()
             | "Shift"
             | "Control"
             | "Alt"
@@ -95,8 +97,17 @@ let private addRow (b: Binding) =
             | "AltGraph" -> k.preventDefault ()
             | pressed ->
                 k.preventDefault ()
-                row.Key <- normalizeKey pressed
-                key.value <- displayKey row.Key
+                // Shift only counts together with Ctrl/Alt/Meta: on its own it just picks the
+                // character (and plain letter shortcuts work with or without Shift).
+                let mods =
+                    { Ctrl = k.ctrlKey
+                      Alt = k.altKey
+                      Shift = k.shiftKey && (k.ctrlKey || k.altKey || k.metaKey)
+                      Meta = k.metaKey }
+
+                row.Mods <- mods
+                row.Key <- keyName (hasModifiers mods) pressed k.code
+                key.value <- displayBinding row.Key row.Mods
     )
 
     remove.addEventListener (
@@ -121,6 +132,7 @@ let private render (s: Settings) =
     (checkbox "audioSupport").``checked`` <- s.AudioSupport
     (checkbox "startHidden").``checked`` <- s.StartHidden
     (checkbox "askWhichVideo").``checked`` <- s.AskWhichVideo
+    (checkbox "muteAds").``checked`` <- s.MuteAds
     (byId<HTMLInputElement> "opacity").value <- string s.Opacity
     (byId<HTMLInputElement> "presets").value <- String.Join(", ", s.Presets |> Array.map string)
     (byId<HTMLTextAreaElement> "disabledSites").value <- String.Join("\n", s.DisabledSites)
@@ -153,10 +165,10 @@ let private read () : Result<Settings, string> =
                 if r.Key = "" then
                     Error("Choose a key for \"" + Action.label a + "\".")
                 elif not (Action.hasValue a) then
-                    Ok { Action = a; Key = r.Key; Value = 0.0 }
+                    Ok { Action = a; Key = r.Key; Value = 0.0; Mods = r.Mods }
                 else
                     match parseFloat r.ValueInput.value with
-                    | Some v when v > 0.0 -> Ok { Action = a; Key = r.Key; Value = v }
+                    | Some v when v > 0.0 -> Ok { Action = a; Key = r.Key; Value = v; Mods = r.Mods }
                     | _ -> Error("\"" + Action.label a + "\" needs a positive value."))
         |> Seq.toArray
 
@@ -165,12 +177,12 @@ let private read () : Result<Settings, string> =
 
     let duplicate =
         okBindings
-        |> Array.countBy (fun b -> b.Key)
+        |> Array.countBy (fun b -> displayBinding b.Key b.Mods)
         |> Array.tryFind (fun (_, n) -> n > 1)
 
     match firstError, duplicate with
     | Some e, _ -> Error e
-    | None, Some(k, _) -> Error("The key \"" + displayKey k + "\" is used more than once.")
+    | None, Some(k, _) -> Error("The shortcut \"" + k + "\" is used more than once.")
     | None, None when presets.Length <> presetParts.Length -> Error "Popup speeds must be numbers, e.g. 1, 1.5, 2."
     | None, None ->
         let opacity =
@@ -184,6 +196,7 @@ let private read () : Result<Settings, string> =
               AudioSupport = (checkbox "audioSupport").``checked``
               StartHidden = (checkbox "startHidden").``checked``
               AskWhichVideo = (checkbox "askWhichVideo").``checked``
+              MuteAds = (checkbox "muteAds").``checked``
               Opacity = opacity |> max 0.1 |> min 1.0
               Presets = presets |> Array.map clampSpeed
               DisabledSites =
@@ -199,7 +212,12 @@ let private start () =
 
         (byId<HTMLElement> "addBinding").addEventListener (
             "click",
-            fun _ -> addRow { Action = Faster; Key = ""; Value = Action.defaultValue Faster }
+            fun _ ->
+                addRow
+                    { Action = Faster
+                      Key = ""
+                      Value = Action.defaultValue Faster
+                      Mods = noMods }
         )
 
         (byId<HTMLElement> "save").addEventListener (

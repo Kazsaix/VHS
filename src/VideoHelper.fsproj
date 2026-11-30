@@ -19,6 +19,8 @@
     <Compile Include="SpeedController.fs" />
     <Compile Include="Maximizer.fs" />
     <Compile Include="Picker.fs" />
+    <Compile Include="Keys.fs" />
+    <Compile Include="AdMute.fs" />
     <Compile Include="Content.fs" />
     <Compile Include="Background.fs" />
     <Compile Include="Popup.fs" />

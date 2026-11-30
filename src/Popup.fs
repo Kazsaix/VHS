@@ -17,21 +17,12 @@ let private unavailable () =
 
     setStatus "Video Helper can't run on this page."
 
-let private showShortcut () =
-    async {
-        let! commands = api.commands.getAll () |> awaitPromise
-
-        let shortcut =
-            commands
-            |> Array.tryFind (fun c -> c.name = Some "toggle-maximize")
-            |> Option.bind (fun c -> c.shortcut)
-            |> Option.filter (fun s -> s <> "")
-
-        (byId "shortcut").textContent <-
-            match shortcut with
-            | Some s -> "Shortcut: " + s
-            | None -> "No keyboard shortcut set"
-    }
+/// Show the maximize shortcut from our own settings (all shortcuts live there).
+let private showShortcut (settings: Settings) =
+    (byId "shortcut").textContent <-
+        match settings.Bindings |> Array.tryFind (fun b -> b.Action = Maximize) with
+        | Some b -> "Shortcut: " + displayBinding b.Key b.Mods
+        | None -> "No keyboard shortcut set"
 
 let private start () =
     async {
@@ -43,9 +34,8 @@ let private start () =
                 window.close ()
         )
 
-        startSafe (showShortcut ())
-
         let! settings = Settings.load ()
+        showShortcut settings
         let! speed = Settings.loadLastSpeed ()
         let showSpeed (r: float) = (byId "speed").textContent <- formatSpeed r
         showSpeed speed
