@@ -108,6 +108,8 @@ type Settings =
         Opacity: float
         /// Speed buttons shown in the toolbar popup.
         Presets: float[]
+        /// Speeds that clicking the overlay's speed label steps through (empty: clicking does nothing).
+        CycleSpeeds: float[]
         /// Hostnames where the speed controller is disabled (subdomains included).
         DisabledSites: string[]
         /// When a page has several videos, let the user pick which one to maximize.
@@ -186,12 +188,26 @@ let defaults =
       StartHidden = false
       Opacity = 0.5
       Presets = [| 1.0; 1.25; 1.5; 1.75; 2.0; 2.5; 3.0 |]
+      CycleSpeeds = [| 0.5; 1.0; 2.0; 3.0 |]
       DisabledSites = [| "instagram.com"; "x.com"; "twitter.com"; "imgur.com"; "teams.microsoft.com"; "meet.google.com" |]
       AskWhichVideo = true
       MuteAds = true
       Bindings = defaultBindings }
 
 /// Value of the first binding for an action (used by overlay and popup buttons).
+/// The speed after `current` when clicking the speed label: the next one in the list if
+/// `current` is in it (wrapping round), otherwise the lowest listed speed above `current`,
+/// or the first one if there is none.
+let nextCycleSpeed (speeds: float[]) (current: float) : float option =
+    if speeds.Length = 0 then
+        None
+    else
+        match speeds |> Array.tryFindIndex (fun r -> abs (r - current) < 0.001) with
+        | Some i -> Some speeds.[(i + 1) % speeds.Length]
+        | None ->
+            let above = speeds |> Array.filter (fun r -> r > current)
+            Some(if above.Length > 0 then Array.min above else speeds.[0])
+
 let valueFor (s: Settings) (action: Action) =
     s.Bindings
     |> Array.tryFind (fun b -> b.Action = action)
@@ -249,6 +265,15 @@ let private bindingOfJs (b: obj) =
 /// shortcut settings into ours: older saved shortcut lists get the default one added.
 let private formatVersion = 2.0
 
+let private readSpeeds o k (d: float[]) =
+    match readArr o k with
+    | Some xs ->
+        xs
+        |> Array.choose (function
+            | :? float as f when not (Double.IsNaN f) -> Some(clampSpeed f)
+            | _ -> None)
+    | None -> d
+
 let fromJs (o: obj) : Settings =
     let d = defaults
 
@@ -258,14 +283,8 @@ let fromJs (o: obj) : Settings =
       AudioSupport = readBool o "audioSupport" d.AudioSupport
       StartHidden = readBool o "startHidden" d.StartHidden
       Opacity = readNum o "opacity" d.Opacity |> max 0.1 |> min 1.0
-      Presets =
-        match readArr o "presets" with
-        | Some xs ->
-            xs
-            |> Array.choose (function
-                | :? float as f -> Some(clampSpeed f)
-                | _ -> None)
-        | None -> d.Presets
+      Presets = readSpeeds o "presets" d.Presets
+      CycleSpeeds = readSpeeds o "cycleSpeeds" d.CycleSpeeds
       DisabledSites =
         match readArr o "disabledSites" with
         | Some xs ->
@@ -298,6 +317,7 @@ let toJs (s: Settings) : obj =
           "startHidden" ==> s.StartHidden
           "opacity" ==> s.Opacity
           "presets" ==> ResizeArray(s.Presets)
+          "cycleSpeeds" ==> ResizeArray(s.CycleSpeeds)
           "disabledSites" ==> ResizeArray(s.DisabledSites)
           "askWhichVideo" ==> s.AskWhichVideo
           "muteAds" ==> s.MuteAds

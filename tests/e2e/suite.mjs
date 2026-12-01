@@ -205,6 +205,11 @@ export async function runSuite(d, { origin1, origin2, shotsDir }) {
         await sleep(400);
         check("the player's own speed changes are left alone", (await rate()) === 1.05, String(await rate()));
         await d.eval(page, "fixture.video().play()");
+        if (fixturePath === "live-infinity") {
+          const vb = await evalH(page, "return box(fixture.video());");
+          await d.click(page, vb.x + 30, vb.y + 22);
+          check("clicking the speed (showing LIVE) doesn't change the speed", (await rate()) === 1.05, String(await rate()));
+        }
         await shot(page, `live-${fixturePath.split("?")[0]}`);
 
         if (fixturePath === "live-infinity") {
@@ -401,6 +406,89 @@ export async function runSuite(d, { origin1, origin2, shotsDir }) {
     }
   }
 
+  // ---- Overlay: click to cycle speeds, drag to move ---------------------------------
+  group = "overlay";
+  console.log("Speed overlay: click to cycle, drag to move");
+  {
+    const page = await d.open(`${origin1}/fixtures/html5.html`);
+    try {
+      await waitFor(page, "window.fixtureReady === true", 20000);
+      await sleep(800);
+      const rate = () => d.eval(page, "fixture.video().playbackRate");
+      const vb = await evalH(page, "return box(fixture.video());");
+      // The overlay is in a closed shadow root, so find it by hit-testing: the box (relative to
+      // the video) covered by points that land on our controller.
+      const panelBox = () => evalH(page, `
+        const v = box(fixture.video()); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+        for (let y = v.y - 40; y < v.b + 40; y += 3) for (let x = v.x - 40; x < v.x + v.w + 40; x += 3)
+          if (document.elementFromPoint(x, y)?.localName === "video-helper-controller")
+            x0 = Math.min(x0, x), y0 = Math.min(y0, y), x1 = Math.max(x1, x), y1 = Math.max(y1, y);
+        return x1 < 0 ? null : { x: x0 - v.x, y: y0 - v.y, r: x1 - v.x, b: y1 - v.y, vw: v.w, vh: v.h };`);
+      const near = (a, b, tol = 5) => Math.abs(a - b) <= tol;
+
+      await d.eval(page, "fixture.video().playbackRate = 1");
+      await sleep(300);
+      const seen = [];
+      for (let i = 0; i < 4; i++) { await d.click(page, vb.x + 30, vb.y + 22); seen.push(await rate()); }
+      check("clicking the speed cycles 1 → 2 → 3 → 0.5 → 1 (default list)", seen.join() === "2,3,0.5,1", seen.join());
+      await d.eval(page, "fixture.video().playbackRate = 1.3");
+      await sleep(300);
+      await d.click(page, vb.x + 30, vb.y + 22);
+      check("from a speed not in the list, it goes to the next listed speed up (1.3 → 2)", (await rate()) === 2, String(await rate()));
+
+      let pb = await panelBox();
+      check("controller starts at the video's top-left corner", pb && near(pb.x, 10) && near(pb.y, 10), JSON.stringify(pb));
+      await d.drag(page, vb.x + 30, vb.y + 22, vb.x + 330, vb.y + 222);
+      await sleep(200);
+      pb = await panelBox();
+      check("dragging the speed moves the controller", pb && near(pb.x, 310) && near(pb.y, 210), JSON.stringify(pb));
+      check("…without changing the speed", (await rate()) === 2, String(await rate()));
+      await shot(page, "overlay-dragged");
+
+      await d.drag(page, vb.x + 330, vb.y + 222, vb.x + vb.w + 200, vb.y + vb.h + 200);
+      await sleep(200);
+      pb = await panelBox();
+      check("it can't be dragged out of the video", pb && pb.r <= pb.vw && pb.b <= pb.vh && pb.b >= pb.vh - 8, JSON.stringify(pb));
+
+      await d.eval(page, `Object.assign(fixture.video().style, { width: "960px", height: "540px" })`);
+      await sleep(500);
+      pb = await panelBox();
+      check("when the video is resized, it keeps its place relative to the video",
+        pb && pb.vw === 960 && pb.b <= pb.vh && pb.b > pb.vh * 0.85 && pb.x > pb.vw * 0.5, JSON.stringify(pb));
+
+      // The ⠿ grip is at the right end of the controller while it's hovered.
+      await d.move(page, vb.x + pb.x + 15, vb.y + pb.y + 10);
+      const hovered = await panelBox();
+      await d.doubleClick(page, vb.x + hovered.r - 12, vb.y + (hovered.y + hovered.b) / 2);
+      await sleep(200);
+      pb = await panelBox();
+      check("double-clicking ⠿ puts it back in the corner", pb && near(pb.x, 10) && near(pb.y, 10), JSON.stringify({ hovered, pb }));
+      check("…and doesn't change the speed", (await rate()) === 2, String(await rate()));
+
+      if (d.extensionEval) {
+        const setCycle = (list) => d.extensionEval(`chrome.storage.local.get("settings").then((o) => chrome.storage.local.set({ settings: { ...(o.settings ?? {}), cycleSpeeds: ${JSON.stringify(list)} } }))`);
+        await setCycle([1.5, 0.75]);
+        await sleep(400);
+        await d.eval(page, "fixture.video().playbackRate = 1");
+        await sleep(300);
+        const custom = [];
+        for (let i = 0; i < 3; i++) { await d.click(page, vb.x + 30, vb.y + 22); custom.push(await rate()); }
+        check("a custom list (1.5, 0.75) is used, in its own order", custom.join() === "1.5,0.75,1.5", custom.join());
+        await setCycle([]);
+        await sleep(400);
+        await d.click(page, vb.x + 30, vb.y + 22);
+        check("with an empty list, clicking the speed does nothing", (await rate()) === 1.5, String(await rate()));
+        await d.extensionEval(`chrome.storage.local.get("settings").then(({ settings: { cycleSpeeds, ...rest } = {} }) => chrome.storage.local.set({ settings: rest }))`);
+      } else {
+        skip("custom / empty cycle list", "this browser's automation can't change extension storage");
+      }
+    } catch (e) {
+      check("no test errors", false, e.message);
+    } finally {
+      await d.closePage(page);
+    }
+  }
+
   // ---- Shortcut settings --------------------------------------------------------
   group = "shortcuts";
   console.log("Shortcuts are all in our settings");
@@ -441,6 +529,8 @@ export async function runSuite(d, { origin1, origin2, shotsDir }) {
         .map((tr) => tr.querySelector("select").value + "=" + tr.querySelector("input.key").value).join(", ")`);
       check("settings page lists maximize with Alt+Shift+M alongside the speed keys",
         rowsShown.includes("maximize=Alt+Shift+M") && rowsShown.includes("faster=D"), rowsShown);
+      const cycleField = await d.extensionEval(`document.getElementById("cycleSpeeds").value`);
+      check("settings page shows the default cycle speeds 0.5, 1, 2, 3", cycleField === "0.5, 1, 2, 3", cycleField);
       const recorded = await d.extensionEval(`(() => {
         const tr = [...document.querySelectorAll("#bindings tbody tr")].find((r) => r.querySelector("select").value === "maximize");
         const box = tr.querySelector("input.key");

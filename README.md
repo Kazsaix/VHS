@@ -31,6 +31,13 @@ the largest video's score) aren't offered. With only one candidate, it maximizes
 skip the chooser by pressing **⤢** on a video's speed controller, which maximizes that video. Turn off
 "let me choose" in Settings to always take the largest video.
 
+**The on-video controller.** Click the speed number to step through a list of speeds: 0.5× → 1× → 2× → 3× →
+0.5× by default. From a speed that isn't in the list, it goes to the next listed speed up. Change the list (or
+empty it to turn clicking off) under *Click the speed on a video to cycle through* in Settings. If the
+controller covers something, hover it and drag the speed number (or the **⠿** handle at its right end) to
+anywhere inside the video. It keeps its relative place when the video is resized or maximized.
+Double-click **⠿** to put it back in the corner. The position is kept for that video while the page is open.
+
 - Letter keys work with or without Shift (useful when a site already uses the lowercase key). Shortcuts are
   ignored while you type in a text field.
 - The **toolbar button** opens a popup with *Maximize video*, −/+ and rewind/advance buttons, and one-click
@@ -39,7 +46,7 @@ skip the chooser by pressing **⤢** on a video's speed controller, which maximi
   **all keyboard shortcuts in one list**, including maximize. Reassign or add keys, including combinations
   such as Ctrl/Alt/Shift/Meta + key (press them in the key box), and play/pause and mute. Also: step sizes,
   remember the last speed, stop sites from changing the speed, allow speed control on live streams, mute ads,
-  "let me choose" for maximize, controller opacity, popup presets, and sites where the speed controller is
+  "let me choose" for maximize, controller opacity, popup presets, the speeds that clicking the controller cycles through, and sites where the speed controller is
   disabled. (Maximize used to be a browser-level shortcut. It now lives here, and saved settings from older
   versions get Alt+Shift+M added automatically.)
 - Shortcuts work on any page with a video, including inside embedded iframes, but not while the focus is in

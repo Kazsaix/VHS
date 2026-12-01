@@ -135,6 +135,7 @@ let private render (s: Settings) =
     (checkbox "muteAds").``checked`` <- s.MuteAds
     (byId<HTMLInputElement> "opacity").value <- string s.Opacity
     (byId<HTMLInputElement> "presets").value <- String.Join(", ", s.Presets |> Array.map string)
+    (byId<HTMLInputElement> "cycleSpeeds").value <- String.Join(", ", s.CycleSpeeds |> Array.map string)
     (byId<HTMLTextAreaElement> "disabledSites").value <- String.Join("\n", s.DisabledSites)
 
     for r in rows do
@@ -148,13 +149,19 @@ let private parseFloat (s: string) =
     | true, v when not (Double.IsNaN v) -> Some v
     | _ -> None
 
+/// A comma-separated list of speeds; None if any entry isn't a positive number.
+let private readSpeedList (id: string) : float[] option =
+    let parts =
+        (byId<HTMLInputElement> id).value.Split(',')
+        |> Array.map (fun p -> p.Trim())
+        |> Array.filter (fun p -> p <> "")
+
+    let speeds = parts |> Array.choose parseFloat |> Array.filter (fun v -> v > 0.0)
+    if speeds.Length = parts.Length then Some(speeds |> Array.map clampSpeed) else None
+
 let private read () : Result<Settings, string> =
-    let presetText = (byId<HTMLInputElement> "presets").value
-
-    let presetParts =
-        presetText.Split(',') |> Array.map (fun p -> p.Trim()) |> Array.filter (fun p -> p <> "")
-
-    let presets = presetParts |> Array.choose parseFloat
+    let presets = readSpeedList "presets"
+    let cycleSpeeds = readSpeedList "cycleSpeeds"
 
     let bindings =
         rows
@@ -180,11 +187,12 @@ let private read () : Result<Settings, string> =
         |> Array.countBy (fun b -> displayBinding b.Key b.Mods)
         |> Array.tryFind (fun (_, n) -> n > 1)
 
-    match firstError, duplicate with
-    | Some e, _ -> Error e
-    | None, Some(k, _) -> Error("The shortcut \"" + k + "\" is used more than once.")
-    | None, None when presets.Length <> presetParts.Length -> Error "Popup speeds must be numbers, e.g. 1, 1.5, 2."
-    | None, None ->
+    match firstError, duplicate, presets, cycleSpeeds with
+    | Some e, _, _, _ -> Error e
+    | None, Some(k, _), _, _ -> Error("The shortcut \"" + k + "\" is used more than once.")
+    | None, None, None, _ -> Error "Popup speeds must be numbers, e.g. 1, 1.5, 2."
+    | None, None, _, None -> Error "Speeds to cycle through must be numbers, e.g. 0.5, 1, 2, 3."
+    | None, None, Some presets, Some cycleSpeeds ->
         let opacity =
             parseFloat (byId<HTMLInputElement> "opacity").value
             |> Option.defaultValue defaults.Opacity
@@ -198,7 +206,8 @@ let private read () : Result<Settings, string> =
               AskWhichVideo = (checkbox "askWhichVideo").``checked``
               MuteAds = (checkbox "muteAds").``checked``
               Opacity = opacity |> max 0.1 |> min 1.0
-              Presets = presets |> Array.map clampSpeed
+              Presets = presets
+              CycleSpeeds = cycleSpeeds
               DisabledSites =
                 (byId<HTMLTextAreaElement> "disabledSites").value.Split('\n')
                 |> Array.map (fun s -> s.Trim())

@@ -24,7 +24,7 @@ input[type="text"], input[type="number"], select, textarea {
   padding: 4px 8px;
 }
 
-#presets { flex: 1; }
+#presets, #cycleSpeeds { flex: 1; }
 #opacity { width: 6em; }
 textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; }
 

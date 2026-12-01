@@ -124,6 +124,28 @@ export async function launch({ exe, extDir, tmp, offline = true }) {
       await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, page.sessionId);
       await sleep(150);
     },
+    async doubleClick(page, x, y) {
+      await activate(page);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, page.sessionId);
+      for (const clickCount of [1, 2]) {
+        await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount }, page.sessionId);
+        await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount }, page.sessionId);
+      }
+      await sleep(150);
+    },
+    /// Press at (x1, y1), move to (x2, y2) in steps, release.
+    async drag(page, x1, y1, x2, y2) {
+      await activate(page);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x1, y: y1 }, page.sessionId);
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: x1, y: y1, button: "left", clickCount: 1 }, page.sessionId);
+      for (let i = 1; i <= 10; i++) {
+        const x = x1 + ((x2 - x1) * i) / 10, y = y1 + ((y2 - y1) * i) / 10;
+        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", buttons: 1 }, page.sessionId);
+        await sleep(16);
+      }
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x2, y: y2, button: "left", clickCount: 1 }, page.sessionId);
+      await sleep(150);
+    },
     /// Hover then click at (x, y) inside the iframe matching `selector` (CDP routes page
     /// coordinates into out-of-process frames itself).
     async clickInFrame(page, selector, x, y, hover) {

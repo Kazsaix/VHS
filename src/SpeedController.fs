@@ -27,6 +27,9 @@ type Controller =
       mutable Live: bool
       /// Short note shown instead of the speed, e.g. "AD · muted".
       mutable Badge: string option
+      /// Where the user dragged the overlay: its top-left corner as a fraction of the video's
+      /// width and height (None: the default spot at the top-left corner).
+      mutable Pos: (float * float) option
       mutable Dispose: unit -> unit }
 
 let mutable private settings = Settings.defaults
@@ -44,11 +47,14 @@ let private overlayCss =
   padding: 3px 6px; border-radius: 6px;
   background: rgba(0, 0, 0, 0.75); color: #fff;
   font: 600 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
-  white-space: nowrap; user-select: none; cursor: default;
+  white-space: nowrap; user-select: none; cursor: move; touch-action: none;
   pointer-events: auto; transition: opacity 0.15s;
 }
 .ctl:hover { opacity: 1 !important; }
 .speed { min-width: 3.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.ctl.cycles .speed { cursor: pointer; }
+.grip { padding: 1px 3px; opacity: 0.8; }
+.ctl.dragging, .ctl.dragging * { cursor: grabbing !important; }
 .buttons { display: none; gap: 3px; }
 .ctl:hover .buttons { display: inline-flex; }
 button {
@@ -59,6 +65,7 @@ button:hover { background: rgba(255, 255, 255, 0.32); }
 .hidden, .tiny { display: none !important; }
 .ctl.live .speed::before { content: "● "; color: #ef4444; }
 .ctl.locked .speed-btn { display: none; }
+.ctl.locked .speed { cursor: move; }
 .hidden.flash { display: inline-flex !important; opacity: 1 !important; }
 """
 
@@ -97,10 +104,23 @@ let private updateLabel (c: Controller) =
         | Some text -> h.setAttribute ("data-badge", text)
         | None -> h.removeAttribute "data-badge")
 
+    let cycles = settings.CycleSpeeds.Length > 0 && not locked
+
     c.Panel
     |> Option.iter (fun p ->
         p.classList.toggle ("live", c.Live) |> ignore
-        p.classList.toggle ("locked", locked) |> ignore)
+        p.classList.toggle ("locked", locked) |> ignore
+        p.classList.toggle ("cycles", cycles) |> ignore)
+
+    c.Label
+    |> Option.iter (fun l ->
+        l.title <-
+            if cycles then
+                "Click: next speed ("
+                + String.Join(", ", settings.CycleSpeeds |> Array.map (fun r -> string r + "×"))
+                + ") · drag: move"
+            else
+                "Drag to move")
 
     c.Host
     |> Option.iter (fun h -> if c.Live then h.setAttribute ("data-live", "") else h.removeAttribute "data-live")
@@ -110,6 +130,27 @@ let private applyVisibility (c: Controller) =
     |> Option.iter (fun p ->
         p.classList.toggle ("hidden", hidden) |> ignore
         p?style?opacity <- string settings.Opacity)
+
+/// The overlay's default spot is this far in from the video's top-left corner (CSS margin).
+let private panelMargin = 10.0
+
+/// Apply the dragged position, keeping the whole panel inside the video.
+let private placePanel (c: Controller) =
+    match c.Panel with
+    | Some panel ->
+        match c.Pos with
+        | Some(fx, fy) ->
+            let vr = DomUtil.rect c.Media
+            let pr = DomUtil.rect panel
+
+            if vr.width > 0.0 && pr.width > 0.0 then
+                let x = fx * vr.width |> min (vr.width - pr.width) |> max 0.0
+                let y = fy * vr.height |> min (vr.height - pr.height) |> max 0.0
+
+                panel?style?transform <-
+                    "translate(" + string (x - panelMargin) + "px, " + string (y - panelMargin) + "px)"
+        | None -> panel?style?transform <- ""
+    | None -> ()
 
 /// Keep the overlay at the video's top-left corner. The host is a sibling of the
 /// video, so it shares its containing block; we correct by the measured offset.
@@ -129,6 +170,8 @@ let private reposition (c: Controller) =
                 c.Left <- c.Left + dx
                 host?style?setProperty ("top", string c.Top + "px", "important")
                 host?style?setProperty ("left", string c.Left + "px", "important")
+
+            placePanel c
     | _ -> ()
 
 let private repositionAll () = controllers |> Seq.iter reposition
@@ -180,6 +223,14 @@ let private toggleTo (c: Controller) (target: float) =
     else
         c.PrevRate <- cur
         setRate c target true
+
+/// Clicking the speed label: step to the next of the user's cycle speeds.
+let private cycleSpeed (c: Controller) =
+    if speedLocked c then
+        flash c
+    else
+        nextCycleSpeed settings.CycleSpeeds c.Media.playbackRate
+        |> Option.iter (fun r -> setRate c r true)
 
 let private playMedia (m: HTMLMediaElement) : unit =
     emitJsStatement m "$0.play()?.catch?.(() => {})"
@@ -363,9 +414,92 @@ let private createOverlay (c: Controller) =
         for i in [ 2; 3 ] do (unbox<HTMLElement> (btns.item (float i))).classList.add "speed-btn"
         button "»" "Advance" (act Advance)
         button "×" "Hide controller" toggleHidden
+        let grip = make "span" "grip" "⠿"
+        grip.title <- "Drag to move the controller · double-click to put it back"
+        buttons.appendChild grip |> ignore
 
         for ev in stopEvents do
             panel.addEventListener (ev, (fun e -> e.stopPropagation ()))
+
+        // Dragging: press anywhere on the panel except a button. Pointer capture keeps the
+        // moves coming when the pointer outruns the panel. A press that doesn't move is a
+        // click: on the speed it cycles the speed, and two on the grip put the panel back.
+        // (Handled on pointerup, as with capture the click event lands on the panel itself.)
+        let mutable press: (float * float * float * float * float) option = None // id, x, y, left, top
+        let mutable moved = false
+        let mutable pressedOn: obj = null
+        let mutable lastGripTap = 0.0
+
+        panel.addEventListener (
+            "pointerdown",
+            fun e ->
+                let pe = e :?> PointerEvent
+
+                let onButton = (unbox<Element> e.target).tagName = "BUTTON"
+
+                if pe.button = 0 && not onButton then
+                    pe.preventDefault () // no text selection, and no mouse events for the page
+                    let vr = DomUtil.rect m
+                    let pr = DomUtil.rect panel
+                    press <- Some(pe.pointerId, pe.clientX, pe.clientY, pr.left - vr.left, pr.top - vr.top)
+                    moved <- false
+                    pressedOn <- e.target
+                    try
+                        panel?setPointerCapture (pe.pointerId)
+                    with _ ->
+                        ()
+        )
+
+        panel.addEventListener (
+            "pointermove",
+            fun e ->
+                let pe = e :?> PointerEvent
+
+                match press with
+                | Some(id, x0, y0, left, top) when id = pe.pointerId ->
+                    e.stopPropagation ()
+                    let dx = pe.clientX - x0
+                    let dy = pe.clientY - y0
+
+                    if not moved && (abs dx > 4.0 || abs dy > 4.0) then
+                        moved <- true
+                        panel.classList.add "dragging"
+
+                    let vr = DomUtil.rect m
+
+                    if moved && vr.width > 0.0 && vr.height > 0.0 then
+                        let pr = DomUtil.rect panel
+                        let x = left + dx |> min (vr.width - pr.width) |> max 0.0
+                        let y = top + dy |> min (vr.height - pr.height) |> max 0.0
+                        c.Pos <- Some(x / vr.width, y / vr.height)
+                        placePanel c
+                | _ -> ()
+        )
+
+        let endPress (e: Event) =
+            let pe = e :?> PointerEvent
+
+            match press with
+            | Some(id, _, _, _, _) when id = pe.pointerId ->
+                press <- None
+                panel.classList.remove "dragging"
+
+                if not moved && e.``type`` = "pointerup" then
+                    if obj.ReferenceEquals(pressedOn, label) then
+                        cycleSpeed c
+                    elif obj.ReferenceEquals(pressedOn, grip) then
+                        let now = JS.Constructors.Date.now ()
+
+                        if now - lastGripTap < 450.0 then
+                            lastGripTap <- 0.0
+                            c.Pos <- None
+                            placePanel c
+                        else
+                            lastGripTap <- now
+            | _ -> ()
+
+        panel.addEventListener ("pointerup", endPress)
+        panel.addEventListener ("pointercancel", endPress)
 
         panel.appendChild label |> ignore
         panel.appendChild buttons |> ignore
@@ -395,6 +529,7 @@ let private attach (m: HTMLMediaElement) =
               LiveTracker = Live.newTracker ()
               Live = false
               Badge = None
+              Pos = None
               Dispose = ignore }
 
         let handlers: (string * (Event -> unit)) list =

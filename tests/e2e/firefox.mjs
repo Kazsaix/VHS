@@ -108,6 +108,24 @@ export async function launch({ exe, extDir, tmp, offline = true }) {
       ]);
       await sleep(150);
     },
+    async doubleClick(context, x, y) {
+      await activate(context);
+      const at = { type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" };
+      await pointer(context, [at, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 },
+        { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]);
+      await sleep(150);
+    },
+    /// Press at (x1, y1), move to (x2, y2), release.
+    async drag(context, x1, y1, x2, y2) {
+      await activate(context);
+      await pointer(context, [
+        { type: "pointerMove", x: Math.round(x1), y: Math.round(y1), origin: "viewport" },
+        { type: "pointerDown", button: 0 },
+        { type: "pointerMove", x: Math.round(x2), y: Math.round(y2), origin: "viewport", duration: 200 },
+        { type: "pointerUp", button: 0 },
+      ]);
+      await sleep(150);
+    },
     /// Hover then click at (x, y) inside the iframe matching `selector`. Synthesized pointer
     /// events sent to the top page don't reach out-of-process iframes in Firefox, so they are
     /// dispatched in the iframe's own browsing context.
