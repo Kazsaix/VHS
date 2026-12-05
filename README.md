@@ -162,10 +162,18 @@ Everything uses one data attribute and an injected stylesheet, so restoring just
 selectors carry ID-level specificity so player CSS such as JW Player's `height: auto !important` can't
 override them.
 
-**Remembered speed.** Sites often reset the speed to 1× when loading the next video. While a video is
-loading or paused, Video Helper reverts such resets. A change made while the video is playing (for example,
-through the site's own speed menu) is accepted and remembered. "Stop websites from changing the speed"
-reverts every change. A loop guard stops it from fighting a page forever.
+**Remembered speed.** Only speeds you choose with Video Helper (keys, the controller, the popup) become the
+remembered speed. Sites often reset the speed to 1× when loading the next video. Many sites, YouTube among
+them, reuse one `<video>` element for every video, so each new source starts again from the remembered speed.
+Video Helper undoes page speed changes while a video is loading or paused, and for a moment after a new video
+starts playing. A change made later while the video is playing (for example, through the site's own speed menu)
+is kept for that video only. While a YouTube or Twitch ad plays (detected as for ad muting), the player's
+speed is left alone, and the remembered speed comes back after the ad. "Stop websites from changing the
+speed" undoes every change. A loop guard stops it from fighting a page forever.
+
+The content script starts as the page starts loading, so the controller and the remembered speed are in place
+before the first frame plays. If a page removes the controller or moves the video to another element, the
+controller is put back next to the video.
 
 ## Tests
 

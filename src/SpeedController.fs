@@ -30,6 +30,13 @@ type Controller =
       /// Where the user dragged the overlay: its top-left corner as a fraction of the video's
       /// width and height (None: the default spot at the top-left corner).
       mutable Pos: (float * float) option
+      /// A new source is loading: the page's speed changes are undone until it has been playing a moment.
+      mutable FreshSource: bool
+      /// Until this time (ms), speed changes by the page are undone even while playing.
+      mutable SettleUntil: float
+      /// Times we put a removed or moved overlay back, and since when (to stop if the page keeps removing it).
+      mutable Reinserts: int
+      mutable ReinsertWindowStart: float
       mutable Dispose: unit -> unit }
 
 let mutable private settings = Settings.defaults
@@ -274,7 +281,14 @@ let setBadge (m: HTMLMediaElement) (text: string option) =
     controllers
     |> Seq.tryFind (fun c -> obj.ReferenceEquals(c.Media, m))
     |> Option.iter (fun c ->
+        let adEnded = c.Badge.IsSome && text.IsNone
         c.Badge <- text
+
+        // The player may have changed the speed for the ad; go back to the remembered one.
+        if adEnded && settings.RememberSpeed && not (speedLocked c) then
+            c.Expected <- lastSpeed
+            trySetRate c.Media lastSpeed
+
         updateLabel c)
 
 let hasMedia () =
@@ -316,6 +330,10 @@ let private updateLive (c: Controller) =
             trySetRate m 1.0
 
         c.Expected <- 1.0
+    elif wasLive && not c.Live && settings.RememberSpeed then
+        // Only looked live for a moment (e.g. a stream whose duration wasn't set yet).
+        c.Expected <- lastSpeed
+        trySetRate c.Media lastSpeed
 
     updateLabel c
 
@@ -328,11 +346,16 @@ let private onRateChange (c: Controller) =
     if speedLocked c then
         // Live: the player adjusts the rate itself (catching up to the live edge). Leave it.
         c.Expected <- r
+    elif c.Badge.IsSome then
+        // An ad is playing: let the player have its way (the speed comes back after the ad).
+        c.Expected <- r
     elif abs (r - c.Expected) > 0.001 then
-        let playing = not m.paused && m.readyState >= 3.0
-        // Sites (e.g. when loading the next video) often reset the rate to 1. Revert that
-        // when remembering speed, unless the page is fighting back in a loop.
         let now = JS.Constructors.Date.now ()
+        // Just after a new video starts, sites (and the browser, when loading) set the speed
+        // themselves; undo that when remembering speed. Later, while playing, a change is
+        // almost always the user using the site's own menu: keep it for this video.
+        let settling = not m.paused && m.readyState >= 3.0 && now < c.SettleUntil
+        let playing = not m.paused && m.readyState >= 3.0 && not settling
 
         if now - c.RevertWindowStart > 2000.0 then
             c.RevertWindowStart <- now
@@ -344,11 +367,29 @@ let private onRateChange (c: Controller) =
             c.RevertCount <- c.RevertCount + 1
             trySetRate m c.Expected
         else
-            // A change made while playing is almost always the user using the site's own menu.
+            // Not saved as the remembered speed: only speeds chosen with Video Helper are,
+            // so a site's own change (e.g. 1× for an ad) doesn't carry over to other videos.
             c.Expected <- r
-            if settings.RememberSpeed && playing then rememberLastSpeed (clampSpeed r)
 
     updateLabel c
+
+/// A new source is loading into the element (sites such as YouTube reuse one <video> for
+/// every video): start again from the remembered speed, not a speed the page set for the last one.
+let private onLoadStart (c: Controller) =
+    c.FreshSource <- true
+
+    if settings.RememberSpeed && not (speedLocked c) then
+        c.Expected <- lastSpeed
+
+let private onPlaying (c: Controller) =
+    updateLive c
+
+    if c.FreshSource then
+        c.FreshSource <- false
+        c.SettleUntil <- JS.Constructors.Date.now () + 1500.0
+
+        if settings.RememberSpeed && not (speedLocked c) && abs (c.Media.playbackRate - c.Expected) > 0.001 then
+            trySetRate c.Media c.Expected
 
 let private onLoadOrPlay (c: Controller) =
     updateLive c
@@ -530,13 +571,18 @@ let private attach (m: HTMLMediaElement) =
               Live = false
               Badge = None
               Pos = None
+              FreshSource = true
+              SettleUntil = 0.0
+              Reinserts = 0
+              ReinsertWindowStart = 0.0
               Dispose = ignore }
 
         let handlers: (string * (Event -> unit)) list =
             [ "ratechange", (fun _ -> onRateChange c)
               "loadedmetadata", (fun _ -> onLoadOrPlay c)
               "play", (fun _ -> onLoadOrPlay c)
-              "playing", (fun _ -> updateLive c)
+              "loadstart", (fun _ -> onLoadStart c)
+              "playing", (fun _ -> onPlaying c)
               "durationchange",
               (fun _ ->
                   Live.onDurationChange c.LiveTracker m
@@ -585,6 +631,23 @@ let private observe (root: Node) =
 let private scan (root: Node) =
     DomUtil.walkElements root (fun el -> if isTrackable el then attach (unbox el)) observe
 
+/// Put an overlay back next to its video if the page removed it or moved the video
+/// elsewhere (unless the page keeps removing it: then leave it alone for a while).
+let private ensureOverlay (c: Controller) =
+    match c.Host with
+    | Some host when (c.Media?isConnected: bool) && not (obj.ReferenceEquals(host.parentNode, c.Media.parentNode)) ->
+        let now = JS.Constructors.Date.now ()
+
+        if now - c.ReinsertWindowStart > 10000.0 then
+            c.ReinsertWindowStart <- now
+            c.Reinserts <- 0
+
+        if c.Reinserts < 10 && not (isNull c.Media.parentNode) then
+            c.Reinserts <- c.Reinserts + 1
+            c.Media.parentNode.insertBefore (host, c.Media) |> ignore
+            reposition c
+    | _ -> ()
+
 let private onMutations (records: obj[]) =
     let mutable removed = false
 
@@ -594,7 +657,9 @@ let private onMutations (records: obj[]) =
 
         if (r?removedNodes?length: int) > 0 then removed <- true
 
-    if removed then prune ()
+    if removed then
+        prune ()
+        controllers |> Seq.iter ensureOverlay
 
 let updateSettings (s: Settings) =
     let audioChanged = s.AudioSupport <> settings.AudioSupport
@@ -612,5 +677,10 @@ let start (s: Settings) (initialSpeed: float) (onMaximizeThis: HTMLMediaElement 
     observer <- newMutationObserver (System.Action<obj[], obj>(fun records _ -> onMutations records))
     observe document
     scan document
+    // We start before the page is parsed, so new elements arrive through the observer. Shadow
+    // roots attached after their host was added aren't seen that way: look again once the
+    // page is parsed and once it has loaded.
+    document.addEventListener ("DOMContentLoaded", (fun _ -> scan document))
+    window.addEventListener ("load", (fun _ -> scan document))
     window.addEventListener ("resize", (fun _ -> repositionAll ()))
     document.addEventListener ("fullscreenchange", (fun _ -> repositionAll ()))

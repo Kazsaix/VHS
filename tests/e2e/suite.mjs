@@ -406,6 +406,56 @@ export async function runSuite(d, { origin1, origin2, shotsDir }) {
     }
   }
 
+  // ---- Speed changes made by the site ---------------------------------------------------
+  group = "site-speed";
+  console.log("Speed changes made by the site (YouTube replica: one <video> reused for every video and ad)");
+  {
+    const page = await d.open(`${origin1}/fixtures/youtube-ad.html`);
+    try {
+      await waitFor(page, "window.fixtureReady === true", 20000);
+      await sleep(2000);
+      const rate = () => d.eval(page, "fixture.video().playbackRate");
+      await d.key(page, "d");
+      const remembered = await rate();
+      const newSource = async (src) => {
+        await d.eval(page, `(() => { const v = fixture.video(); window.started = false;
+          v.addEventListener("playing", () => (window.started = true), { once: true }); v.src = "${src}"; v.play().catch(() => {}); })()`);
+        return waitFor(page, "window.started === true", 10000);
+      };
+
+      await d.eval(page, "ad(true)");
+      await sleep(900);
+      await d.eval(page, "fixture.video().playbackRate = 1"); // the player forces 1× for the ad
+      await sleep(300);
+      check("during an ad, the player's 1× is left alone", (await rate()) === 1, String(await rate()));
+      await d.eval(page, "ad(false)");
+      await sleep(900);
+      check(`after the ad, the remembered speed (${remembered}×) comes back`, (await rate()) === remembered, String(await rate()));
+
+      await d.eval(page, "fixture.video().playbackRate = 1.3"); // e.g. the site's own speed menu
+      await sleep(300);
+      check("a speed change by the site while playing is kept for that video", (await rate()) === 1.3, String(await rate()));
+      check("next video in the same <video> element starts at the remembered speed again", await newSource("/clip.webm?next") && (await rate()) === remembered,
+        String(await rate()));
+
+      await newSource("/clip.webm?third");
+      await d.eval(page, "fixture.video().playbackRate = 1"); // the site resetting the speed as the video starts
+      await sleep(300);
+      check("the site resetting the speed just as a video starts is undone", (await rate()) === remembered, String(await rate()));
+
+      const other = await d.open(`${origin1}/fixtures/html5.html`);
+      await waitFor(other, "window.fixtureReady === true", 20000);
+      await sleep(800);
+      const r2 = await d.eval(other, "fixture.video().playbackRate");
+      check("the site's changes didn't replace the remembered speed (new tab)", r2 === remembered, `${r2} vs ${remembered}`);
+      await d.closePage(other);
+    } catch (e) {
+      check("no test errors", false, e.message);
+    } finally {
+      await d.closePage(page);
+    }
+  }
+
   // ---- Overlay: click to cycle speeds, drag to move ---------------------------------
   group = "overlay";
   console.log("Speed overlay: click to cycle, drag to move");
@@ -425,6 +475,17 @@ export async function runSuite(d, { origin1, origin2, shotsDir }) {
             x0 = Math.min(x0, x), y0 = Math.min(y0, y), x1 = Math.max(x1, x), y1 = Math.max(y1, y);
         return x1 < 0 ? null : { x: x0 - v.x, y: y0 - v.y, r: x1 - v.x, b: y1 - v.y, vw: v.w, vh: v.h };`);
       const near = (a, b, tol = 5) => Math.abs(a - b) <= tol;
+      const hasHost = () => evalH(page, `return !!fixture.video().parentNode.querySelector(":scope > video-helper-controller");`);
+
+      await d.eval(page, `fixture.video().parentNode.querySelector(":scope > video-helper-controller").remove()`);
+      await sleep(400);
+      check("if the page removes the controller, it comes back", await hasHost());
+      await d.eval(page, `(() => { const box = document.createElement("div"); box.id = "moved"; document.querySelector("main").prepend(box); box.append(fixture.video()); })()`);
+      await sleep(400);
+      check("if the page moves the video elsewhere, the controller moves with it",
+        (await hasHost()) && (await evalH(page, `return fixture.video().parentNode.id === "moved" && document.querySelectorAll("video-helper-controller").length === 1;`)));
+      await d.eval(page, `(() => { const v = fixture.video(); document.querySelector("main").insertBefore(v, document.querySelector("main p")); document.getElementById("moved").remove(); v.play(); })()`);
+      await sleep(1600); // past the moment after a video starts in which the site's speed changes are undone
 
       await d.eval(page, "fixture.video().playbackRate = 1");
       await sleep(300);
