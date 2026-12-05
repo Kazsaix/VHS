@@ -49,7 +49,7 @@ export async function launch({ exe, extDir, tmp, offline = true }) {
       msg.type === "error" ? p.reject(new Error(msg.error + ": " + msg.message)) : p.resolve(msg.result);
     } else if (msg.method === "log.entryAdded" && ["error", "warn"].includes(msg.params.level)) {
       const where = msg.params.stackTrace?.callFrames?.map((f) => f.url).join(" ") ?? "";
-      if (/-extension:\/\//.test(where) || /Video Helper/.test(msg.params.text)) errors.push(msg.params.text);
+      if (/-extension:\/\//.test(where) || /VideoHelpers/.test(msg.params.text)) errors.push(msg.params.text);
     }
   };
   const send = (method, params = {}) => new Promise((resolve, reject) => {

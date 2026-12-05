@@ -1,6 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Video Helper",
+  "name": "VideoHelpers",
+  "short_name": "VHS",
   "version": "1.0.0",
   "description": "Quick playback-speed control and in-window maximizing for HTML5 video.",
   "icons": {
@@ -13,7 +14,7 @@
     "storage"
   ],
   "action": {
-    "default_title": "Video Helper",
+    "default_title": "VideoHelpers",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

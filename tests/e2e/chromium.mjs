@@ -45,11 +45,11 @@ export async function launch({ exe, extDir, tmp, offline = true }) {
     } else if (msg.method === "Runtime.exceptionThrown") {
       const d = msg.params.exceptionDetails;
       const text = (d.exception?.description ?? d.text) + " " + (d.url ?? "");
-      if (/-extension:\/\/|Video Helper/.test(text)) errors.push(text);
+      if (/-extension:\/\/|VideoHelpers/.test(text)) errors.push(text);
     } else if (msg.method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(msg.params.type)) {
       const text = msg.params.args.map((a) => a.value ?? a.description).join(" ");
       const where = msg.params.stackTrace?.callFrames?.map((f) => f.url).join(" ") ?? "";
-      if (/-extension:\/\//.test(where) || /Video Helper/.test(text)) errors.push(text);
+      if (/-extension:\/\//.test(where) || /VideoHelpers/.test(text)) errors.push(text);
     }
   };
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
@@ -73,7 +73,7 @@ export async function launch({ exe, extDir, tmp, offline = true }) {
   for (let i = 0; i < 60 && !sw; i++) {
     for (const t of (await send("Target.getTargets")).targetInfos.filter((t) => t.type === "service_worker")) {
       const s = await attach(t.targetId).catch(() => null);
-      if (s && (await evaluate(s, "chrome.runtime.getManifest?.().name").catch(() => null)) === "Video Helper") { sw = s; break; }
+      if (s && (await evaluate(s, "chrome.runtime.getManifest?.().name").catch(() => null)) === "VideoHelpers") { sw = s; break; }
       if (s) await send("Target.detachFromTarget", { sessionId: s.sessionId }).catch(() => {});
     }
     if (!sw) await sleep(250);

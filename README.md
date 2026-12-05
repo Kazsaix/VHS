@@ -1,4 +1,4 @@
-# Video Helper
+# VideoHelpers (VHS)
 
 A small, self-built browser extension for HTML5 video, written in F# and compiled to JavaScript with
 [Fable](https://fable.io). It works in Firefox and in Chromium-based browsers (Chrome, Edge, Brave, Vivaldi…).
@@ -80,7 +80,7 @@ Requirements: the [.NET SDK](https://dotnet.microsoft.com/download) (8 or newer;
 ```sh
 npm ci                # installs the one build dependency (esbuild), exact version from package-lock.json
 npm run build         # F# -> JS (Fable) -> bundles -> dist/chrome and dist/firefox
-npm run package       # same, plus dist/video-helper-<browser>-<version>.zip
+npm run package       # same, plus dist/videohelpers-<browser>-<version>.zip
 ```
 
 `npm run build` runs `dotnet tool restore` and `dotnet fable` for you. The icons are already in
@@ -101,7 +101,7 @@ reload ↻ icon on the extension's card.
 Release Firefox only permanently installs add-ons signed by Mozilla. Pick one of these:
 
 - **Sign it yourself, privately (recommended).** Run `npm run package` and upload
-  `dist/video-helper-firefox-<version>.zip` at <https://addons.mozilla.org/developers/> as **"On your own"**
+  `dist/videohelpers-firefox-<version>.zip` at <https://addons.mozilla.org/developers/> as **"On your own"**
   (unlisted). Mozilla signs it, usually within minutes. It isn't published, and it won't auto-update because
   the manifest has no `update_url`. Install the signed `.xpi` you download. Bump `version` in
   `static/manifest.json` for each new upload.
@@ -162,10 +162,10 @@ Everything uses one data attribute and an injected stylesheet, so restoring just
 selectors carry ID-level specificity so player CSS such as JW Player's `height: auto !important` can't
 override them.
 
-**Remembered speed.** Only speeds you choose with Video Helper (keys, the controller, the popup) become the
+**Remembered speed.** Only speeds you choose with VideoHelpers (keys, the controller, the popup) become the
 remembered speed. Sites often reset the speed to 1× when loading the next video. Many sites, YouTube among
 them, reuse one `<video>` element for every video, so each new source starts again from the remembered speed.
-Video Helper undoes page speed changes while a video is loading or paused, and for a moment after a new video
+VideoHelpers undoes page speed changes while a video is loading or paused, and for a moment after a new video
 starts playing. A change made later while the video is playing (for example, through the site's own speed menu)
 is kept for that video only. While a YouTube or Twitch ad plays (detected as for ad muting), the player's
 speed is left alone, and the remembered speed comes back after the ad. "Stop websites from changing the

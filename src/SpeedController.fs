@@ -367,7 +367,7 @@ let private onRateChange (c: Controller) =
             c.RevertCount <- c.RevertCount + 1
             trySetRate m c.Expected
         else
-            // Not saved as the remembered speed: only speeds chosen with Video Helper are,
+            // Not saved as the remembered speed: only speeds chosen with VideoHelpers are,
             // so a site's own change (e.g. 1× for an ad) doesn't carry over to other videos.
             c.Expected <- r
 

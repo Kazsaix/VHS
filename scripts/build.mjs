@@ -2,7 +2,7 @@
 // then per-browser manifests in dist/chrome and dist/firefox.
 //
 //   node scripts/build.mjs             build both browsers
-//   node scripts/build.mjs --package   also write dist/video-helper-<browser>-<version>.zip
+//   node scripts/build.mjs --package   also write dist/videohelpers-<browser>-<version>.zip
 //   node scripts/build.mjs --no-fable  skip the Fable step (reuse build/fable)
 
 import { execFileSync } from "node:child_process";
@@ -83,7 +83,7 @@ for (const [browser, makeManifest] of Object.entries(manifests)) {
   console.log(`built ${path.relative(root, out)}`);
 
   if (args.has("--package")) {
-    const zipPath = path.join(dist, `video-helper-${browser}-${baseManifest.version}.zip`);
+    const zipPath = path.join(dist, `videohelpers-${browser}-${baseManifest.version}.zip`);
     writeZip(out, zipPath);
     console.log(`packaged ${path.relative(root, zipPath)}`);
   }

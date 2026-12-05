@@ -61,7 +61,7 @@ let startSafe (work: Async<unit>) : unit =
             try
                 do! work
             with ex ->
-                JS.console.warn ("[Video Helper]", ex.Message)
+                JS.console.warn ("[VideoHelpers]", ex.Message)
         }
     )
 

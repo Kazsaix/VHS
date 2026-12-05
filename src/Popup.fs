@@ -15,7 +15,7 @@ let private unavailable () =
     for el in arrayFrom<HTMLButtonElement> (document.querySelectorAll "button") do
         el.disabled <- true
 
-    setStatus "Video Helper can't run on this page."
+    setStatus "VideoHelpers can't run on this page."
 
 /// Show the maximize shortcut from our own settings (all shortcuts live there).
 let private showShortcut (settings: Settings) =
